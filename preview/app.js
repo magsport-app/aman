@@ -12,6 +12,20 @@ const shortMoney = n => {
 };
 const BUILD = '2026-12-26.21';
 // build guard removed (it could reload the app on launch)
+(async function hardResetOnce() {
+  try {
+    if (localStorage.getItem('aman_reset_75') === '1') return;
+    localStorage.setItem('aman_reset_75', '1');
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister().catch(() => {})));
+    }
+    if (window.caches && caches.keys) {
+      const ks = await caches.keys();
+      await Promise.all(ks.map(k => caches.delete(k).catch(() => {})));
+    }
+  } catch (e) {}
+})();
 const API = localStorage.getItem('aman_api') || 'https://aman-data.mi5544do.workers.dev';
 let KEY = localStorage.getItem('aman_key') || '';
 const DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
