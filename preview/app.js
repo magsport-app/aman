@@ -310,7 +310,7 @@ function render() {
   hbHtml += box({
     goto: 'rate', dot: '#8a6a1a', label: 'نسبة السداد',
     val: ratePct != null ? `${ratePct.toFixed(1)}%` : '—',
-    sub: branchRate ? `${fmt(branchRate.paid)} من ${fmt(branchRate.total)} ج.م`
+    sub: branchRate ? `الفرع · ${fmt(branchRate.paid)} من ${fmt(branchRate.total)} ج.م`
                     : (avgRate != null ? `متوسط ${fmt(rated.length)} من ${fmt((DATA.officers || []).length)} محفظة` : 'البيانات مش متاحة'),
     foot: 'نسب السداد'
   });
@@ -1061,7 +1061,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=47').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=48').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
