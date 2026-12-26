@@ -72,6 +72,16 @@ h2.sec .cnt{font-weight:600;color:var(--muted);font-size:12px}
 /* ---------- cards ---------- */
 .card{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);border:1px solid var(--line)}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hbox{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:13px 13px 11px;cursor:pointer;display:flex;flex-direction:column;min-height:108px}
+.hb-lab{font-size:11.5px;font-weight:800;color:var(--muted);display:flex;align-items:center;gap:6px}
+.hb-lab .dot{width:8px;height:8px;border-radius:3px;display:inline-block;background:var(--brand-2)}
+.hb-val{font-size:20px;font-weight:800;letter-spacing:-.3px;margin-top:7px;line-height:1.2}
+.hb-val small{font-size:11.5px;font-weight:700;color:var(--muted);margin-inline-start:3px}
+.hb-sub{font-size:11px;color:var(--muted);font-weight:600;margin-top:3px;line-height:1.35}
+.hb-go{margin-top:auto;padding-top:9px;font-size:11.5px;font-weight:800;color:var(--brand);display:flex;align-items:center;justify-content:space-between}
+.hb-go i{font-style:normal;color:#a8b8b0;font-size:15px;line-height:1}
+.backlink{display:flex;align-items:center;gap:6px;font-weight:800;font-size:13px;color:var(--brand);margin-bottom:10px}
 .kpi{padding:13px 14px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);position:relative;overflow:hidden}
 .kpi.wide{grid-column:1/-1}
 .kpi .lab{font-size:11.5px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:6px}
@@ -199,16 +209,7 @@ nav.tabs button.on .dotnav{opacity:1}
 <main>
   <!-- ============ HOME ============ -->
   <section class="screen on" id="s-home">
-    <div class="kpis" id="homeKpis"></div>
-
-    <h2 class="sec">أقساط النهاردة <span class="cnt" id="todayCnt"></span></h2>
-    <div id="homeToday"></div>
-
-    <h2 class="sec">المتأخرات <span class="cnt" id="lateCnt"></span></h2>
-    <div id="homeLate"></div>
-
-    <h2 class="sec" id="homeOffSec">المحافظ</h2>
-    <div id="homeOfficers"></div>
+    <div class="hgrid" id="homeBoxes"></div>
   </section>
 
   <!-- ============ DUES ============ -->
@@ -234,8 +235,22 @@ nav.tabs button.on .dotnav{opacity:1}
     </div>
     <h2 class="sec">محفظة كل أخصائي</h2>
     <div id="offList"></div>
-    <h2 class="sec">الإنتاجية — الشهر الحالي</h2>
+  </section>
+
+  <!-- ============ PRODUCTIVITY ============ -->
+  <section class="screen" id="s-prod">
+    <button class="backlink" data-goto="home">‹ رجوع للرئيسية</button>
+    <div id="prodTop"></div>
+    <h2 class="sec">إنتاجية كل أخصائي — الشهر الحالي</h2>
     <div id="prodList"></div>
+  </section>
+
+  <!-- ============ COLLECTION RATE ============ -->
+  <section class="screen" id="s-rate">
+    <button class="backlink" data-goto="home">‹ رجوع للرئيسية</button>
+    <div id="rateTop"></div>
+    <h2 class="sec">نسبة السداد لكل محفظة</h2>
+    <div id="rateList"></div>
   </section>
 
   <!-- ============ SEARCH ============ -->
