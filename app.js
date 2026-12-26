@@ -119,6 +119,29 @@ function ensureShell() {
     <div id="rateTop"></div>
     <h2 class="sec">نسبة السداد لكل محفظة</h2>
     <div id="rateList"></div>`);
+  ensureScreen('hidden', `<button class="backlink" data-goto="more">‹ رجوع للمزيد</button>
+    <div class="card kpi wide" style="margin-bottom:12px">
+      <div class="lab"><span class="dot" style="background:var(--muted)"></span>عملاء مخفيين من المتأخرات</div>
+      <div class="sub" id="hiddenCount"></div>
+      <div class="sub">الإخفاء على التليفون بس — مش بيغيّر أي حاجة على البوابة.</div>
+    </div>
+    <div id="hiddenList"></div>`);
+}
+
+
+/* ---------- locally hidden clients (display only, phone-side) ---------- */
+function hiddenList() {
+  try { const v = JSON.parse(localStorage.getItem('aman_hidden') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+}
+function hiddenCodes() { return new Set(hiddenList().map(x => x.code)); }
+function hideClient(code, name) {
+  if (!code) return;
+  const l = hiddenList().filter(x => x.code !== code);
+  l.push({ code, name: name || '', at: new Date().toISOString() });
+  localStorage.setItem('aman_hidden', JSON.stringify(l));
+}
+function unhideClient(code) {
+  localStorage.setItem('aman_hidden', JSON.stringify(hiddenList().filter(x => x.code !== code)));
 }
 
 function render() {
@@ -186,6 +209,7 @@ function render() {
   ensureHome().innerHTML = hbHtml;
 
   safe(renderDues);
+  safe(renderHidden);
   safe(renderOfficers);
   if (PENDING) { const p = PENDING; PENDING = null; try { if (p.kind === 'officer') openOfficer(p.v); else { go('search'); openClient(p.v); } } catch (e) { toast('خطأ: ' + e.message); } }
   safe(() => renderSearch(($('#clientSearch') || {}).value || ''));
@@ -223,7 +247,7 @@ function renderDues() {
   let list, late = false;
   if (tab === 'today') list = (DATA.due || []).filter(x => x.date === iso(new Date()));
   else if (tab === 'range') list = (DATA.due || []);
-  else { list = (DATA.overdue || []); late = true; }
+  else { const hid = hiddenCodes(); list = (DATA.overdue || []).filter(x => !hid.has(x.code)); late = true; }
   if (q) list = list.filter(x => (x.name + ' ' + (x.officer || '') + ' ' + (x.phone || '')).includes(q));
 
   if (!list.length) { $('#duesBody').innerHTML = emptyHTML(q ? 'مفيش نتايج' : (tab === 'late' ? 'مفيش متأخرات' : 'مفيش أقساط')); return; }
@@ -283,6 +307,23 @@ function renderOfficers() {
     : `<div class="card empty" style="padding:26px 18px">بيانات المحافظ والإنتاجية لسه مش متوصلة — هتيجي في تحديث بعد كده</div>`;
   renderProd();
   renderRate();
+}
+
+function renderHidden() {
+  const l = hiddenList();
+  const el = $('#hiddenList');
+  if (!el) return;
+  $('#hiddenCount').textContent = l.length ? `${l.length} عميل` : '';
+  el.innerHTML = l.length ? l.map(x => {
+    const c = (DATA.clients || []).find(y => y.code === x.code);
+    const bal = c ? fmt(c.balance) + ' ج.م' : '';
+    return `<div class="row" style="cursor:default">
+      <div class="av">${initials(x.name || (c && c.name) || '؟')}</div>
+      <div class="mid"><div class="nm">${x.name || (c && c.name) || x.code}</div>
+        <div class="mt"><span>${bal || x.code}</span></div></div>
+      <button data-unhide="${x.code}" style="font-size:11.5px;font-weight:800;color:var(--brand);background:var(--ok-soft);padding:8px 12px;border-radius:10px">رجّع</button>
+    </div>`;
+  }).join('') : emptyHTML('مفيش عملاء مخفيين');
 }
 
 function renderProd() {
@@ -362,6 +403,7 @@ function openClient(key) {
   if (!c) return;
   const dueRows = (DATA.due || []).filter(r => r.code === c.code || r.name === c.name);
   const lateRows = (DATA.overdue || []).filter(r => r.code === c.code || r.name === c.name);
+  const inLate = lateRows.length > 0;
   const line = (r, late) => `<div class="row" style="padding:9px 0">
       <div class="mid"><div class="nm" style="font-size:12.5px">${dayLabel(r.date)}</div>
       <div class="mt">${late ? `<span class="pill late">${r.days_late} يوم</span>` : '<span class="pill">مستحق</span>'}</div></div>
@@ -382,10 +424,41 @@ function openClient(key) {
     ${c.phone ? `<div style="display:flex;gap:8px;margin-bottom:12px">
       <a href="tel:${c.phone}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--ok-soft);color:var(--ok);font-weight:800;padding:11px;border-radius:12px">اتصال</a>
       <a href="${wa(c.phone)}" target="_blank" rel="noopener" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#e7f6ec;color:#1f9d55;font-weight:800;padding:11px;border-radius:12px"><span style="width:17px;height:17px;display:inline-block">${WA_ICON}</span>واتساب</a></div>` : ''}
+    <div style="display:flex;gap:8px;margin-bottom:12px">
+      <button data-stmt="1" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#f0f4f1;color:var(--ink);font-weight:800;padding:11px;border-radius:12px">بيان الحالة</button>
+      ${inLate ? `<button data-hide="${c.code}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--danger-soft);color:var(--danger);font-weight:800;padding:11px;border-radius:12px">إخفاء من المتأخرات</button>` : ''}
+    </div>
+    <div id="stmtBox" hidden style="padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px"></div>
     <div style="font-weight:800;font-size:13px;margin:6px 0">الأقساط المستحقة</div>
     ${dueRows.length ? dueRows.map(r => line(r, false)).join('') : '<div style="font-size:12px;color:var(--muted);font-weight:600;padding:6px 0">مفيش أقساط في الفترة الحالية</div>'}
     ${lateRows.length ? `<div style="font-weight:800;font-size:13px;margin:10px 0 4px;color:var(--danger)">متأخرات</div>` + lateRows.map(r => line(r, true)).join('') : ''}`;
+  $('#sheet').dataset.key = c.code || c.name;
   $('#sheet').hidden = false;
+}
+
+function showStatement() {
+  const box = $('#stmtBox');
+  if (!box) return;
+  const key = $('#sheet').dataset.key;
+  const c = (DATA.clients || []).find(x => (x.code || x.name) === key);
+  if (!c) return;
+  if (!box.hidden) { box.hidden = true; return; }
+  const lateRows = (DATA.overdue || []).filter(r => r.code === c.code || r.name === c.name);
+  const lateAmt = lateRows.reduce((s, r) => s + (r.amount || 0), 0);
+  const maxDays = lateRows.reduce((m, r) => Math.max(m, r.days_late || 0), 0);
+  const row = (k, v, cls) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line)"><span style="font-size:12px;color:var(--muted);font-weight:700">${k}</span><span class="num" style="font-size:12.5px;font-weight:800${cls ? ';color:' + cls : ''}">${v}</span></div>`;
+  box.innerHTML = `<div style="font-weight:800;font-size:13px;margin-bottom:6px">بيان حالة — ${c.name}</div>`
+    + row('كود العميل', c.code || '—')
+    + row('الأخصائي', c.officer || '—')
+    + row('الرصيد المتبقي', fmt(c.balance) + ' ج.م')
+    + row('قيمة القسط', c.inst_amount ? fmt(c.inst_amount) + ' ج.م' : '—')
+    + row('القسط القادم', c.next_date ? dayLabel(c.next_date) : '—')
+    + row('عدد الأقساط المتأخرة', lateRows.length ? fmt(lateRows.length) : '0', lateRows.length ? 'var(--danger)' : '')
+    + (lateRows.length ? row('قيمة المتأخرات', fmt(lateAmt) + ' ج.م', 'var(--danger)') + row('أقصى تأخير', maxDays + ' يوم', 'var(--danger)') : '')
+    + row('الموبايل', c.phone || '—')
+    + row('الرقم القومي', c.nid || '—')
+    + `<div style="font-size:11px;color:var(--muted);font-weight:600;margin-top:8px">ده اللي متاح من البيانات المسحوبة. بيان الحالة الكامل من البوابة (الضامن، جدول الأقساط، السداد) لسه مش متوصل.</div>`;
+  box.hidden = false;
 }
 
 /* ---------- search ---------- */
@@ -437,6 +510,20 @@ $('#clientSearch').addEventListener('input', e => renderSearch(e.target.value));
 document.addEventListener('click', e => {
   const oc = e.target.closest('[data-officer]');
   if (oc) { openOfficer(oc.dataset.officer); return; }
+  const st = e.target.closest('[data-stmt]');
+  if (st) { showStatement(); return; }
+  const hd = e.target.closest('[data-hide]');
+  if (hd) {
+    const code = hd.dataset.hide;
+    const c = (DATA.clients || []).find(x => (x.code || x.name) === code);
+    hideClient(code, c ? c.name : '');
+    closeSheet();
+    renderDues();
+    toast('اتخفي من المتأخرات — تلاقيه في «المخفيين»');
+    return;
+  }
+  const un = e.target.closest('[data-unhide]');
+  if (un) { unhideClient(un.dataset.unhide); renderHidden(); renderDues(); toast('رجع للقايمة'); return; }
   const cl = e.target.closest('[data-client]');
   if (cl) { openClient(cl.dataset.client); return; }
   const g = e.target.closest('[data-goto]');
@@ -467,7 +554,7 @@ $('#moreInstall').addEventListener('click', async () => {
 
 /* service worker */
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=8').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=9').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
@@ -485,7 +572,7 @@ function applyHash() {
   if (!h) return;
   const [s, ...rest0] = h.split('/');
   const rest = qs.get('q') ? [qs.get('q')] : rest0;
-  const map = { home: 'home', dues: 'dues', off: 'off', prod: 'prod', rate: 'rate', search: 'search', more: 'more', offclients: 'offclients' };
+  const map = { home: 'home', dues: 'dues', off: 'off', prod: 'prod', rate: 'rate', hidden: 'hidden', search: 'search', more: 'more', offclients: 'offclients' };
   if (map[s]) go(map[s]);
   const offParam = qs.get('off') || rest[0];
   if (s === 'off' && offParam) { PENDING = { kind: 'officer', v: offParam }; if (DATA) openOfficer(offParam); }
