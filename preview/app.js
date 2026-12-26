@@ -851,7 +851,7 @@ let OFFLINE_SINCE = '';
 function offlineStrip() {
   if (!OFFLINE_SINCE) return '';
   return `<div class="card" style="padding:9px 12px;margin:0 0 10px;background:#fff4e5;border:1px solid #f0d9b5">
-    <div style="font-size:11.5px;font-weight:800;color:#7a5312">مفيش اتصال — بيانات محفوظة من ${relTime(OFFLINE_SINCE)}</div>
+    <div style="font-size:11.5px;font-weight:800;color:#7a5312">مفيش اتصال — بيانات محفوظة، آخر تحديث ${relTime(OFFLINE_SINCE)}</div>
   </div>`;
 }
 
@@ -1479,7 +1479,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 63'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 64'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1547,7 +1547,7 @@ $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#c
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=63', { updateViaCache: 'none' }).then(reg => {
+    navigator.serviceWorker.register('./sw.js?v=64', { updateViaCache: 'none' }).then(reg => {
       try { reg.update(); } catch (e) {}
       setInterval(() => { try { reg.update(); } catch (e) {} }, 30 * 60 * 1000);
       document.addEventListener('visibilitychange', () => {
