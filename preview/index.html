@@ -112,6 +112,7 @@ h2.sec .cnt{font-weight:600;color:var(--muted);font-size:12px}
 .reqitem{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin-bottom:8px}
 .reqitem .k{font-size:11px;font-weight:800;color:var(--brand)}
 .reqitem .t{font-size:13px;font-weight:700;margin-top:3px;line-height:1.45}
+.chipf{display:inline-flex;align-items:center;gap:6px;background:#eef4ef;border:1px solid var(--line);border-radius:9px;padding:5px 8px;font-size:11px;font-weight:800;color:var(--ink)}
 .reqitem .m{font-size:11px;color:var(--muted);font-weight:700;margin-top:5px}
 .backlink{display:flex;align-items:center;gap:6px;font-weight:800;font-size:13px;color:var(--brand);margin-bottom:10px}
 .kpi{padding:13px 14px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);position:relative;overflow:hidden}
@@ -320,21 +321,22 @@ nav.tabs button.on .dotnav{opacity:1}
     </div>
     <div class="card" id="codePanel" style="padding:12px;margin-bottom:10px">
       <div style="font-weight:800;font-size:13px;margin-bottom:9px">تكويد عميل — البيانات المطلوبة</div>
-      <div class="reqrow"><span class="reqnum">1</span><div class="reqfield"><label>صورة البطاقة — وش</label><input id="codeIdFront" type="file" accept="image/*" capture="environment"><small class="reqmiss" data-miss="front">مطلوبة</small></div></div>
-      <div class="reqrow"><span class="reqnum">2</span><div class="reqfield"><label>صورة البطاقة — ضهر</label><input id="codeIdBack" type="file" accept="image/*" capture="environment"><small class="reqmiss" data-miss="back">مطلوبة</small></div></div>
+      <div class="reqrow"><span class="reqnum">1</span><div class="reqfield"><label>صورة البطاقة — وش</label><input id="codeIdFront" type="file" accept="image/*"><small class="reqmiss" data-miss="front">مطلوبة</small></div></div>
+      <div class="reqrow"><span class="reqnum">2</span><div class="reqfield"><label>صورة البطاقة — ضهر</label><input id="codeIdBack" type="file" accept="image/*"><small class="reqmiss" data-miss="back">مطلوبة</small></div></div>
       <div class="reqrow"><span class="reqnum">3</span><div class="reqfield"><label>رقم الموبايل</label><input id="codePhone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx"><small class="reqmiss" data-miss="phone">مطلوب</small></div></div>
       <div class="reqrow"><span class="reqnum">4</span><div class="reqfield"><label>العنوان التفصيلي</label><input id="codeAddress" type="text" placeholder="القرية / الشارع / علامة مميزة"><small class="reqmiss" data-miss="addr">مطلوب</small></div></div>
     </div>
     <div class="card" style="padding:12px">
       <textarea id="reqText" rows="4" placeholder="اكتب طلبك هنا… (أو اختار نوع الطلب فوق والنص هيتحط جاهز وتعدّله)" style="width:100%;border:1px solid var(--line);border-radius:12px;padding:11px;font-family:inherit;font-size:13.5px;resize:vertical;background:#fbfdfb"></textarea>
       <div style="display:flex;align-items:center;gap:8px;margin-top:9px">
-        <label for="reqFiles" style="flex:0 0 auto;display:flex;align-items:center;gap:6px;background:#f0f4f1;color:var(--ink);font-weight:800;font-size:12.5px;padding:10px 12px;border-radius:11px;cursor:pointer">
+        <button type="button" id="reqPick" style="display:flex;align-items:center;gap:6px;background:#f0f4f1;color:var(--ink);font-weight:800;font-size:12.5px;padding:10px 12px;border-radius:11px;border:1px solid var(--line);cursor:pointer">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>إرفاق ملفات
-        </label>
-        <input id="reqFiles" type="file" multiple accept="image/*,application/pdf" hidden>
+        </button>
+        <input id="reqFiles" type="file" multiple accept="image/*,application/pdf" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
         <span id="reqFilesInfo" style="font-size:11.5px;color:var(--muted);font-weight:700"></span>
         <button id="reqSend" style="margin-inline-start:auto;background:var(--brand);color:#fff;font-weight:800;padding:11px 18px;border-radius:11px">إرسال</button>
       </div>
+      <div id="reqChips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"></div>
       <div id="reqMsg" style="margin-top:9px;font-size:12.5px;font-weight:800"></div>
     </div>
     <h2 class="sec">طلباتك السابقة</h2>
