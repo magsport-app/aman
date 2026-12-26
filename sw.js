@@ -1,12 +1,12 @@
-const CACHE = 'aman-v74';
+const CACHE = 'aman-v75';
 const SHELL = ['./', './index.html', './app.js', './manifest-v2.webmanifest',
   './fonts/Cairo-400.ttf', './fonts/Cairo-600.ttf', './fonts/Cairo-700.ttf', './fonts/Cairo-800.ttf',
   './icons/icon-192-v2.png', './icons/icon-512-v2.png', './icons/maskable-192-v2.png', './icons/maskable-512-v2.png', './icons/apple-touch-icon-v2.png', './icons/favicon-32-v2.png', './icons/header-logo.png'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => {}));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
 });
 self.addEventListener('fetch', e => {
   const req = e.request;
