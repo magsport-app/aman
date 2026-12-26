@@ -253,7 +253,9 @@ function render() {
 
   /* home — six boxes, two per row, each tapping through to its section */
   const today = (DATA.due || []).filter(x => x.date === iso(new Date()));
-  const late = (DATA.overdue || []);
+  const _hid = hiddenKeys();
+  const late = (DATA.overdue || []).filter(x => !_hid.has(instKey(x.code, x.date)));
+  const lateAmount = late.reduce((s, x) => s + (x.amount || 0), 0);
   const out = t.outstanding || null;
   const offs = (DATA.officers || []).slice().sort((x, y) => (y.outstanding || 0) - (x.outstanding || 0));
   const mtd = t.mtd_disbursed || null;
@@ -276,7 +278,7 @@ function render() {
   hbHtml += box({
     goto: 'dues', tab: 'late', dot: 'var(--danger)', label: 'المتأخرات',
     val: `${fmt(late.length)} <small>قسط</small>`,
-    sub: late.length ? money(t.overdue?.amount ?? 0) : 'مفيش متأخرات',
+    sub: late.length ? money(lateAmount) : 'مفيش متأخرات',
     foot: 'المتأخرات'
   });
   if (out) hbHtml += box({
@@ -1051,7 +1053,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=40').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=41').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
