@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-26.21';
+const BUILD = '2026-12-26.22';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -30,8 +30,9 @@ const API = localStorage.getItem('aman_api') || 'https://aman-data.mi5544do.work
 let KEY = localStorage.getItem('aman_key') || '';
 const DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
-let DATA = null, tab = 'today';
+let DATA = null, RAW = null, tab = 'today';
 let PENDING = null;
+let GATED = false;
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('on');
@@ -62,6 +63,212 @@ const wa = n => { let d=(n||'').replace(/\D/g,''); if(d.startsWith('00')) d=d.sl
 const WA_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.46 1.32 4.96L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.5 2 12.04 2zm0 18.15h-.01a8.2 8.2 0 0 1-4.18-1.15l-.3-.18-3.11.82.83-3.04-.2-.31a8.18 8.18 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24 2.2 0 4.27.86 5.82 2.42a8.18 8.18 0 0 1 2.41 5.83c0 4.54-3.7 8.23-8.24 8.23zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.13-.16.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.38-1.72-.14-.25-.02-.39.11-.51.11-.11.25-.29.37-.43.13-.14.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.4-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.22.25-.87.85-.87 2.07 0 1.22.89 2.4 1.01 2.56.12.17 1.75 2.67 4.24 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.08.14-1.18-.06-.11-.22-.17-.47-.29z"/></svg>';
 const initials = n => ((n || '').trim().split(/\s+/)[0] || '')[0] || '';
 
+
+/* ---------- access: name + 4-digit code ----------
+   المدير بيفتح الفرع كله من غير كود، والأخصائي بيفتح محفظته بكود 4 أرقام.
+   الأكواد محفوظة على السيرفر (KV: ocodes) — مش جوه التطبيق. */
+const MANAGER = 'محمد البشبيشي';
+const VKEY = 'aman_viewer_v1';
+let CODES = null;
+function viewer() { try { const v = JSON.parse(localStorage.getItem(VKEY) || 'null'); return (v && v.n && v.as) ? v : null; } catch (e) { return null; } }
+function isManager() { const v = viewer(); return !!v && v.as === 'manager'; }
+function isBranchView() { const v = viewer(); return !!v && v.as === 'manager' && v.n === MANAGER; }
+function shortName(n) { return (n || '').replace(/\(.*?\)/g, '').trim().split(/\s+/).slice(0, 2).join(' '); }
+function scopeFor(d, v) {
+  if (!d) return d;
+  if (!v || (v.as === 'manager' && v.n === MANAGER)) return d;
+  const m = s => officerMatch(s || '', v.n);
+  const clients = (d.clients || []).filter(c => m(c.officer));
+  const codes = new Set(clients.map(c => c.code));
+  const keep = r => m(r.officer) || codes.has(r.code);
+  const due = (d.due || []).filter(keep);
+  const overdue = (d.overdue || []).filter(keep);
+  const collected = (d.collected || []).filter(keep);
+  const officers = (d.officers || []).filter(o => officerMatch(o.name, v.n));
+  const o0 = officers[0] || {};
+  const today = iso(new Date());
+  const dt = due.filter(x => x.date === today);
+  const sum = (a, k) => a.reduce((t, x) => t + (x[k] || 0), 0);
+  const outAmount = clients.reduce((t, c) => t + (c.balance || 0), 0);
+  return Object.assign({}, d, {
+    clients: clients, due: due, overdue: overdue, collected: collected, officers: officers,
+    branch: (d.branch || 'الفرع') + ' · ' + shortName(v.n),
+    viewer: { who: v.as, scope: v.n },
+    totals: {
+      due_today: { count: dt.length, amount: sum(dt, 'amount') },
+      overdue: { count: overdue.length, amount: sum(overdue, 'amount') },
+      outstanding: { clients: clients.length, amount: outAmount || o0.outstanding || 0 },
+      mtd_disbursed: o0.mtd_amount != null ? { count: o0.mtd_count, amount: o0.mtd_amount } : null,
+      collection_rate: null
+    }
+  });
+}
+function applyViewer() { if (RAW) DATA = scopeFor(RAW, viewer()); }
+
+/* ---------- name + code screen ---------- */
+let GATE_SEL = '', GATE_MODE = 'login';
+function gateOfficers() {
+  const src = RAW || DATA || {};
+  return (src.officers || []).map(o => o.name).filter(n => n && !/مشكوك/.test(n));
+}
+function renderWhoGate() {
+  const box = $('#whoList'); if (!box) return;
+  const list = gateOfficers();
+  const cur = GATE_SEL || '';
+  let html = `<button class="whoitem${cur === MANAGER ? ' on' : ''}" data-who="${MANAGER}">
+      <span class="whoav" style="background:#0b5d4b;color:#fff">م</span>
+      <span class="whotx"><b>محمد البشبيشي</b><small>${GATE_MODE === 'manager' ? 'كل الفرع' : 'مدير الفرع — كل الفرع (من غير كود)'}</small></span>
+      <span class="whock">✓</span></button>`;
+  html += list.map(n => {
+    const res = /مستقيل/.test(n);
+    return `<button class="whoitem${cur === n ? ' on' : ''}" data-who="${n.replace(/"/g, '&quot;')}">
+      <span class="whoav">${(n.trim()[0] || '')}</span>
+      <span class="whotx"><b>${n.replace(/\(.*?\)/g, '').trim()}</b><small>${res ? 'أخصائية — مستقيلة' : (GATE_MODE === 'manager' ? 'محفظة' : 'أخصائي — بكود')}</small></span>
+      <span class="whock">✓</span></button>`;
+  }).join('');
+  if (!list.length) html += `<div class="note" style="margin:8px 0">بتحميل قائمة الأخصائيين…</div>`;
+  box.innerHTML = html;
+  syncGateChrome();
+}
+function syncGateChrome() {
+  const isMgrName = GATE_SEL === MANAGER || !GATE_SEL;
+  const wrap = $('#whoCodeWrap');
+  if (wrap) wrap.hidden = (GATE_MODE === 'manager') || isMgrName;
+  const btn = $('#whoGo');
+  if (btn) {
+    btn.textContent = GATE_MODE === 'manager' ? (GATE_SEL === MANAGER ? 'افتح الفرع' : 'افتح المحفظة') : 'دخول';
+    const code = (($('#whoCode') || {}).value || '').replace(/\D/g, '');
+    const ok = GATE_MODE === 'manager' ? !!GATE_SEL : (GATE_SEL === MANAGER ? true : code.length === 4);
+    btn.disabled = !ok;
+    btn.style.opacity = ok ? '1' : '.55';
+  }
+  const lab = $('#whoCodeLab');
+  if (lab) lab.textContent = GATE_SEL ? 'كود ' + shortName(GATE_SEL) : 'الكود';
+  const t = $('#whoTitle'), sub = $('#whoSub');
+  if (t) t.textContent = GATE_MODE === 'manager' ? 'تفتح محفظة مين؟' : 'مين اللي بيفتح التطبيق؟';
+  if (sub) sub.textContent = GATE_MODE === 'manager' ? 'اختار الأخصائي — من غير كود، انت المدير' : 'اسمك + الكود بتاعك. الكود بيفتح محفظتك انت بس.';
+}
+function showWhoGate(mode) {
+  GATED = true;
+  GATE_SEL = '';
+  GATE_MODE = mode || 'login';
+  renderWhoGate();
+  const g = $('#whoGate'); if (g) g.hidden = false;
+  const c = $('#whoCode'); if (c) c.value = '';
+  const e = $('#whoErr'); if (e) { e.hidden = true; e.textContent = ''; }
+  syncGateChrome();
+  try { document.body.style.overflow = 'hidden'; } catch (e2) {}
+}
+function hideWhoGate() {
+  const g = $('#whoGate'); if (g) g.hidden = true;
+  try { document.body.style.overflow = ''; } catch (e) {}
+  GATED = false;
+}
+function pickWho(n) {
+  GATE_SEL = n;
+  $$('#whoList .whoitem').forEach(b => { const on = b.dataset.who === n; b.classList.toggle('on', on); if (on) { try { b.scrollIntoView({ block: 'center' }); } catch (e) {} } });
+  const e = $('#whoErr'); if (e) { e.hidden = true; e.textContent = ''; }
+  syncGateChrome();
+  const c = $('#whoCode');
+  if (c && !$('#whoCodeWrap').hidden) setTimeout(() => c.focus(), 60);
+}
+function whoErr(t) { const e = $('#whoErr'); if (e) { e.textContent = t; e.hidden = false; } }
+function enter(name, as) {
+  localStorage.setItem(VKEY, JSON.stringify({ n: name, as: as, at: new Date().toISOString() }));
+  hideWhoGate();
+  applyViewer();
+  safe(render);
+  safe(() => go('home'));
+  toast(name === MANAGER ? 'أهلاً يا مدير — كل الفرع' : (as === 'manager' ? 'بتشوف محفظة ' + shortName(name) : 'أهلاً ' + shortName(name)));
+  if (!DATA) loadData(false);
+}
+async function confirmWho() {
+  if (!GATE_SEL) return;
+  if (GATE_MODE === 'manager') { enter(GATE_SEL, 'manager'); return; }
+  if (GATE_SEL === MANAGER) { enter(MANAGER, 'manager'); return; }
+  const code = (($('#whoCode') || {}).value || '').replace(/\D/g, '');
+  if (code.length !== 4) { whoErr('اكتب الكود 4 أرقام'); return; }
+  const btn = $('#whoGo');
+  if (btn) { btn.disabled = true; btn.textContent = 'بيتأكد…'; }
+  try {
+    const r = await fetch(API.replace(/\/$/, '') + '/verify' + (KEY ? '?k=' + encodeURIComponent(KEY) : ''), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: GATE_SEL, code: code }) });
+    const j = await r.json().catch(() => ({}));
+    if (j && j.ok) { enter(GATE_SEL, 'officer'); return; }
+    whoErr(j && j.error === 'no_code' ? 'الاسم ده لسه من غير كود — كلّم المدير' : 'الكود غلط — جرّب تاني');
+  } catch (e) { whoErr('مفيش اتصال — جرّب تاني'); }
+  if (btn) { btn.disabled = false; btn.textContent = 'دخول'; }
+}
+function switchWho() { showWhoGate(isManager() ? 'manager' : 'login'); }
+function logout() {
+  try { localStorage.removeItem(VKEY); } catch (e) {}
+  GATE_SEL = '';
+  showWhoGate('login');
+  toast('اتسجل خروج');
+}
+
+/* ---------- officer codes screen (manager) ---------- */
+function newCode(taken) {
+  let c = '';
+  for (let i = 0; i < 40; i++) {
+    c = String(Math.floor(1000 + Math.random() * 9000));
+    if (!taken.has(c)) break;
+  }
+  return c;
+}
+async function loadCodes() {
+  if (!KEY) return null;
+  try {
+    const r = await fetch(API.replace(/\/$/, '') + '/ocodes?k=' + encodeURIComponent(KEY), { cache: 'no-store' });
+    const j = await r.json();
+    if (j && j.ok) { CODES = j.codes || {}; return CODES; }
+  } catch (e) {}
+  return CODES;
+}
+async function renderCodes() {
+  const el = $('#codesList'); if (!el) return;
+  if (!CODES) { el.innerHTML = emptyHTML('بيتحميل أكواد الأخصائيين…'); await loadCodes(); }
+  const names = gateOfficers();
+  const map = CODES || {};
+  const missing = names.filter(n => !map[n]);
+  const sub = $('#codesSub');
+  if (sub) sub.textContent = names.length ? (missing.length ? `${fmt(names.length)} أخصائي · ${fmt(missing.length)} لسه من غير كود` : `${fmt(names.length)} أخصائي — كلهم عندهم أكواد`) : 'قائمة الأخصائيين مش متاحة';
+  const rows = names.map(n => {
+    const c = map[n] || '';
+    return `<div class="row" style="cursor:default">
+      <div class="av" style="background:#e8efea;color:#0b5d4b">${(n.trim()[0] || '')}</div>
+      <div class="mid"><div class="nm">${n.replace(/\(.*?\)/g, '').trim()}</div>
+        <div class="mt"><span class="num" style="font-size:17px;font-weight:900;letter-spacing:4px">${c || '—'}</span></div></div>
+      <div class="end">${c ? `<button class="mini" data-copy-code="${n.replace(/"/g, '&quot;')}" style="background:#eef6f2;color:#0b5d4b;border:1px solid #cfe3d9;border-radius:9px;padding:6px 10px;font-family:inherit;font-weight:800;font-size:11.5px">نسخ</button>` : ''}</div>
+    </div>`;
+  }).join('');
+  el.innerHTML = `<div style="display:flex;gap:8px;margin-bottom:10px">
+      <button id="codesGen" style="flex:1;background:var(--brand);color:#fff;font-weight:800;padding:11px;border-radius:11px;font-family:inherit">${missing.length ? 'توليد الأكواد الناقصة' : 'إعادة توليد الكل'}</button>
+    </div>
+    <div class="rows">${rows || ''}</div>
+    <div class="note">الكود بيفتح محفظة صاحبه بس. ابعته لكل أخصائي بنفسك — مفيش حد بيشوفه غيرك.</div>`;
+  const gen = $('#codesGen');
+  if (gen) gen.addEventListener('click', async () => {
+    gen.disabled = true; gen.textContent = 'بيتحفظ…';
+    const taken = new Set(Object.values(map));
+    const next = Object.assign({}, map);
+    names.forEach(n => { if (!next[n] || !missing.length) { const c = newCode(taken); taken.add(c); next[n] = c; } });
+    try {
+      const r = await fetch(API.replace(/\/$/, '') + '/ocodes?k=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ codes: next }) });
+      const j = await r.json();
+      if (j && j.ok) { CODES = j.codes || next; toast('اتحفظت الأكواد'); }
+      else toast('مقدرتش أحفظ الأكواد');
+    } catch (e) { toast('مفيش اتصال'); }
+    safe(renderCodes);
+  });
+}
+document.addEventListener('click', e => {
+  const cp = e.target.closest('[data-copy-code]');
+  if (!cp) return;
+  const n = cp.dataset.copyCode;
+  const code = (CODES || {})[n] || '';
+  const txt = `كودك في تطبيق مساعد أمان: ${code}`;
+  try { navigator.clipboard.writeText(txt); toast('اتنسخ: ' + code); } catch (err) { toast('الكود: ' + code); }
+});
 /* ---------- data ---------- */
 let TOKENIZED = false;
 async function ensureToken() {
@@ -137,9 +344,11 @@ async function loadData(force) {
     const r = await fetch(url + (force ? (url.includes('?') ? '&' : '?') + 't=' + Date.now() : ''), { cache: force ? 'reload' : 'default' });
     if (r.status === 403) { showGate(!!KEY); $('#chipUpdated').innerHTML = '<i style="background:#ff9a8a"></i><span>محتاج رمز الدخول</span>'; return false; }
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    DATA = await r.json();
-    localStorage.setItem('aman_cache', JSON.stringify(DATA));
+    RAW = await r.json();
+    localStorage.setItem('aman_cache', JSON.stringify(RAW));
     localStorage.setItem('aman_fetched_at', new Date().toISOString());
+    applyViewer();
+    if (GATED) renderWhoGate();
     render();
     syncNotes().then(ok => { if (ok) { safe(renderDues); safe(() => renderOfficerClients($('#ocSearch') ? $('#ocSearch').value : '')); } });
     flushNotes();
@@ -151,7 +360,7 @@ async function loadData(force) {
     return true;
   } catch (e) {
     const c = localStorage.getItem('aman_cache');
-    if (c) { DATA = JSON.parse(c); OFFLINE_SINCE = DATA.generated_at || ''; render(); toast('مفيش اتصال — بيعرض آخر نسخة'); return false; }
+    if (c) { RAW = JSON.parse(c); OFFLINE_SINCE = RAW.generated_at || ''; applyViewer(); render(); toast('مفيش اتصال — بيعرض آخر نسخة'); return false; }
     $('#chipUpdated').innerHTML = '<i style="background:#ff9a8a"></i><span>تعذّر تحميل البيانات</span>';
     toast('تعذّر تحميل البيانات');
     return false;
@@ -182,6 +391,13 @@ function ensureHome() {
 function safe(fn) { try { fn(); } catch (e) { console.error(e); } }
 function ensureShell() {
   ensureHome();
+  ensureScreen('codes', `<button class="backlink" data-goto="more">‹ رجوع للمزيد</button>
+    <div class="card kpi wide" style="margin-bottom:12px">
+      <div class="lab"><span class="dot" style="background:var(--brand)"></span>أكواد الأخصائيين</div>
+      <div class="sub" id="codesSub">—</div>
+      <div class="sub">كل أخصائي بيدخل اسمه + الكود بتاعه، والتطبيق بيفتح محفظته لوحدها.</div>
+    </div>
+    <div id="codesList"></div>`);
   ensureScreen('prod', `<button class="backlink" data-goto="home">‹ رجوع للرئيسية</button>
     <div id="prodTop"></div>
     <h2 class="sec">إنتاجية كل أخصائي — الشهر الحالي</h2>
@@ -288,7 +504,7 @@ function unhideInstallment(code, date) {
 
 let RENDERING = false;
 function render() {
-  if (!DATA) return;
+  if (!DATA || GATED) return;
   if (RENDERING) return;
   RENDERING = true;
   try { renderInner(); } finally { RENDERING = false; }
@@ -298,6 +514,12 @@ function renderInner() {
   chipState();
   $('#chipDemo').hidden = DATA.source !== 'demo';
   $('#moreUpdated').textContent = new Date(DATA.generated_at).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
+  const _v = viewer(); const _ws = $('#whoState');
+  if (_ws) _ws.textContent = _v ? (_v.as === 'manager' ? (_v.n === MANAGER ? 'المدير — كل الفرع' : 'المدير · محفظة ' + shortName(_v.n)) : shortName(_v.n)) : 'مش متسجل';
+  const _mc = $('#moreCodes'), _mo = $('#moreViewOff'), _mb = $('#moreBranch');
+  if (_mc) _mc.style.display = isManager() ? '' : 'none';
+  if (_mo) _mo.style.display = isManager() ? '' : 'none';
+  if (_mb) _mb.style.display = (isManager() && !isBranchView()) ? '' : 'none';
   if (DATA.branch) $('#branchName').textContent = DATA.branch;
 
   /* home — six boxes, two per row, each tapping through to its section */
@@ -781,6 +1003,7 @@ function reportRows() {
   return REP_OFF ? all.filter(r => officerMatch(r.officer || '', REP_OFF)) : all;
 }
 function renderReport() {
+  if (!REP_OFF && !isManager()) REP_OFF = (viewer() || {}).n || '';
   const sel = $('#repOfficer');
   if (sel && !sel.dataset.done) {
     sel.innerHTML = (DATA.officers || []).map(o => `<option value="${o.name}">${o.name}</option>`).join('');
@@ -985,10 +1208,21 @@ function weekNotify() {
 
 /* ---------- installment calculator (portal products) ---------- */
 const CALC_PRODUCTS = [
-  { id: 'poor3', name: 'تمويل أسر فقيرة ومحدودي الدخل 3', rate: null, admin: null },
-  { id: 'islamic50', name: 'المعاملات الاسلامية من 50 الى 100', rate: null, admin: null },
-  { id: 'islamic101', name: 'المعاملات الاسلامية من 101 الى 292', rate: null, admin: null }
+  { id: 'poor3', name: 'تمويل أسر فقيرة ومحدودي الدخل 3', adminPct: 5, monthPct: 2, min: null, max: null },
+  { id: 'islamic50', name: 'المعاملات الاسلامية من 50 الى 100', adminPct: 5, monthPct: 2, min: 51000, max: 100000 },
+  { id: 'islamic101', name: 'المعاملات الاسلامية من 101 الى 292', adminPct: 5, monthPct: 2, min: 101000, max: 292000 }
 ];
+/* rates read straight off the portal's own calculator (/FeeAmount/CalculateAdminFees):
+   المصاريف الإدارية = 5% من المبلغ · المصاريف الموزعة = 2% × عدد الشهور من المبلغ
+   القسط = (المبلغ + المصاريف الموزعة) ÷ الشهور، مقرّب لفوق لأقرب 5 جنيه · الصافي = المبلغ − الإدارية */
+function calcResult(prod, amount, months) {
+  if (!prod || prod.monthPct == null || prod.adminPct == null) return null;
+  const admin = Math.round(amount * prod.adminPct / 100);
+  const profit = Math.round(amount * prod.monthPct * months / 100);
+  const total = amount + profit;
+  const inst = Math.ceil((total / months) / 5) * 5;
+  return { admin: admin, profit: profit, total: total, inst: inst, net: amount - admin };
+}
 function renderCalc() {
   const el = $('#calcBody');
   if (!el) return;
@@ -1014,28 +1248,30 @@ function renderCalc() {
     const months = parseInt(($('#calcMonths') || {}).value || '', 10);
     const out = $('#calcOut');
     if (!isFinite(amount) || amount <= 0 || !months || months < 1) { out.innerHTML = emptyHTML('اكتب المبلغ والمدة'); return; }
-    if (prod.rate == null) {
+    const r = calcResult(prod, amount, months);
+    if (!r) {
       out.innerHTML = `<div class="card" style="padding:12px">
         <div class="lab" style="font-size:11px;color:var(--muted);font-weight:800">${prod.name}</div>
-        <div class="sub" style="margin-top:6px;font-size:12.5px;font-weight:700">نسبة المنتج غير متاحة لحد ما تتسجل من حاسبة البوابة — مفيش تخمين.</div>
+        <div class="sub" style="margin-top:6px;font-size:12.5px;font-weight:700">نسب المنتج ده لسه مش متسجلة من حاسبة البوابة — مفيش تخمين.</div>
       </div>`;
       return;
     }
-    const admin = prod.admin != null ? amount * (prod.admin / 100) : 0;
-    const profit = amount * (prod.rate / 100);
-    const total = amount + profit;
-    const inst = total / months;
-    const net = amount - admin;
-    out.innerHTML = `<div class="card kpi wide">
+    const off = (prod.min != null && amount < prod.min) || (prod.max != null && amount > prod.max);
+    const rangeTxt = prod.min != null ? `حدود المنتج في البوابة: من ${fmt(prod.min)} لـ ${fmt(prod.max)} ج.م` : '';
+    out.innerHTML = (off ? `<div class="card" style="padding:12px;margin-bottom:10px;border-color:#e6d29a;background:#fdfaf1">
+        <div style="font-size:12.5px;font-weight:800;color:#7a5a12">المبلغ خارج حدود المنتج</div>
+        <div class="sub" style="margin-top:4px;font-size:11.5px;color:#7a5a12">${rangeTxt} — البوابة مش هتقبل المبلغ ده.</div>
+      </div>` : '') + `<div class="card kpi wide">
       <div class="lab"><span class="dot" style="background:var(--brand-2)"></span>${prod.name}</div>
-      <div class="val num">${fmt(inst)} <small>ج.م / شهر</small></div>
+      <div class="val num">${fmt(r.inst)} <small>ج.م / شهر</small></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
         <div><div style="font-size:10.5px;color:var(--muted);font-weight:700">المصاريف الإدارية</div>
-          <div class="num" style="font-size:15px;font-weight:800">${fmt(admin)} ج.م</div></div>
+          <div class="num" style="font-size:15px;font-weight:800">${fmt(r.admin)} ج.م</div></div>
         <div><div style="font-size:10.5px;color:var(--muted);font-weight:700">صافي المستلم</div>
-          <div class="num" style="font-size:15px;font-weight:800;color:var(--ok)">${fmt(net)} ج.م</div></div>
+          <div class="num" style="font-size:15px;font-weight:800;color:var(--ok)">${fmt(r.net)} ج.م</div></div>
       </div>
-      <div class="sub" style="margin-top:8px">إجمالي ${fmt(total)} ج.م على ${fmt(months)} شهر · ربح ${fmt(profit)} ج.م</div>
+      <div class="sub" style="margin-top:8px">إجمالي ${fmt(r.total)} ج.م على ${fmt(months)} شهر · المصاريف الموزعة ${fmt(r.profit)} ج.م</div>
+      <div class="sub" style="margin-top:4px;font-size:11px">نفس حساب البوابة: إدارية 5% · موزعة 2% شهريًا</div>
     </div>`;
   };
   $('#calcGo').addEventListener('click', go);
@@ -1105,7 +1341,8 @@ function renderProd() {
 const SNAP_URL = () => API.replace(/\/$/, '') + '/snap';
 function snapsLocal() { try { const v = JSON.parse(localStorage.getItem('aman_snaps') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 function pushSnapshot() {
-  const br = DATA && DATA.totals && DATA.totals.collection_rate;
+  if (!isBranchView()) return;
+  const br = RAW && RAW.totals && RAW.totals.collection_rate;
   if (!br || !KEY || !br.total) return;
   const body = { date: iso(new Date()), paid: br.paid, total: br.total, pct: br.pct };
   const l = snapsLocal().filter(s => s.date !== body.date);
@@ -1139,7 +1376,10 @@ function monthCompare() {
 }
 function monthCompareHTML() {
   const c = monthCompare();
-  if (!c) return '';
+  if (!c) return isManager() ? '' : `<div class="card" style="padding:12px;margin-bottom:12px">
+      <div class="lab" style="font-size:11px;color:var(--muted);font-weight:800">مقارنة الشهر</div>
+      <div class="sub" style="margin-top:4px;font-size:12px">مقارنة الشهر على مستوى الفرع — متاحة للمدير.</div>
+    </div>`;
   if (!c.prev) {
     return `<div class="card" style="padding:12px;margin-bottom:12px">
       <div class="lab" style="font-size:11px;color:var(--muted);font-weight:800">مقارنة الشهر</div>
@@ -1447,6 +1687,7 @@ function go(s, noPush) {
   if (s === 'week') safe(renderWeek);
   if (s === 'paid') safe(renderPaidScreen);
   if (s === 'calc') safe(renderCalc);
+  if (s === 'codes') safe(renderCodes);
   if (s === 'promises') safe(renderPromises);
   if (s === 'report') { REP_OFF = ''; const s0 = $('#repOfficer'); if (s0) s0.selectedIndex = 0; safe(renderReport); }
   if (s === 'more') safe(paintMorning);
@@ -1531,7 +1772,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 78'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 79'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1597,9 +1838,21 @@ document.addEventListener('click', e => {
 ['#codeIdFront', '#codeIdBack'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', paintFileChips); });
 $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#chipUpdated').classList.contains('busy')) return; refreshNow(); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
+document.addEventListener('click', e => {
+  const wi = e.target.closest('#whoList .whoitem');
+  if (wi) { pickWho(wi.dataset.who); return; }
+});
+$('#whoGo') && $('#whoGo').addEventListener('click', confirmWho);
+$('#whoCode') && $('#whoCode').addEventListener('input', syncGateChrome);
+$('#whoCode') && $('#whoCode').addEventListener('keydown', e => { if (e.key === 'Enter') confirmWho(); });
+$('#moreWho') && $('#moreWho').addEventListener('click', switchWho);
+$('#moreViewOff') && $('#moreViewOff').addEventListener('click', () => showWhoGate('manager'));
+$('#moreBranch') && $('#moreBranch').addEventListener('click', () => enter(MANAGER, 'manager'));
+$('#moreCodes') && $('#moreCodes').addEventListener('click', () => go('codes'));
+$('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=78', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=79', { updateViaCache: 'none' }).catch(() => {});
   });
   let reloaded = false;
   // no forced reload: a new service worker takes over on the next open
@@ -1642,7 +1895,10 @@ window.addEventListener('hashchange', applyHash);
   }
   ensureShell();
   const c = localStorage.getItem('aman_cache');
-  if (c) { try { DATA = JSON.parse(c); safe(render); } catch (e) {} }
+  if (c) { try { RAW = JSON.parse(c); DATA = RAW; } catch (e) {} }
+  applyViewer();
+  if (!viewer()) showWhoGate('login');
+  else if (DATA) safe(render);
   applyHash();
   loadData(false);
 })();
