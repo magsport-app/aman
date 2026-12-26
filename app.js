@@ -87,6 +87,40 @@ async function loadData(force) {
   } finally { $('#btnRefresh').classList.remove('spin'); }
 }
 
+
+/* ---------- self-healing shell ----------
+   A stale cached index.html (older build) must never blank the app:
+   every section we write into is created if the markup lacks it. */
+function ensureScreen(id, html) {
+  let s = document.getElementById('s-' + id);
+  if (s) return s;
+  s = document.createElement('section');
+  s.className = 'screen';
+  s.id = 's-' + id;
+  s.innerHTML = html;
+  (document.querySelector('main') || document.body).appendChild(s);
+  return s;
+}
+function ensureHome() {
+  let home = document.getElementById('s-home');
+  if (!home) { home = ensureScreen('home', ''); home.classList.add('on'); }
+  let host = document.getElementById('homeBoxes');
+  if (!host) { host = document.createElement('div'); host.className = 'hgrid'; host.id = 'homeBoxes'; home.appendChild(host); }
+  return host;
+}
+function safe(fn) { try { fn(); } catch (e) { console.error(e); } }
+function ensureShell() {
+  ensureHome();
+  ensureScreen('prod', `<button class="backlink" data-goto="home">‹ رجوع للرئيسية</button>
+    <div id="prodTop"></div>
+    <h2 class="sec">إنتاجية كل أخصائي — الشهر الحالي</h2>
+    <div id="prodList"></div>`);
+  ensureScreen('rate', `<button class="backlink" data-goto="home">‹ رجوع للرئيسية</button>
+    <div id="rateTop"></div>
+    <h2 class="sec">نسبة السداد لكل محفظة</h2>
+    <div id="rateList"></div>`);
+}
+
 function render() {
   if (!DATA) return;
   const t = DATA.totals || {};
@@ -147,12 +181,12 @@ function render() {
     sub: `متوسط ${fmt(rated.length)} من ${fmt((DATA.officers || []).length)} محفظة`,
     foot: 'نسب السداد'
   });
-  $('#homeBoxes').innerHTML = hbHtml;
+  ensureHome().innerHTML = hbHtml;
 
-  renderDues();
-  renderOfficers();
+  safe(renderDues);
+  safe(renderOfficers);
   if (PENDING) { const p = PENDING; PENDING = null; try { if (p.kind === 'officer') openOfficer(p.v); else { go('search'); openClient(p.v); } } catch (e) { toast('خطأ: ' + e.message); } }
-  renderSearch($('#clientSearch').value || '');
+  safe(() => renderSearch(($('#clientSearch') || {}).value || ''));
 }
 
 function emptyHTML(txt) {
@@ -426,7 +460,9 @@ $('#moreInstall').addEventListener('click', async () => {
 
 /* service worker */
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=5').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=6').catch(() => {}));
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
 
 /* deep links: #dues/range , #search/محمد */
@@ -464,8 +500,9 @@ window.addEventListener('hashchange', applyHash);
     if (k) { KEY = k; TOKENIZED = false; localStorage.setItem('aman_key', k); }
     history.replaceState(null, '', location.pathname + location.search);
   }
+  ensureShell();
   const c = localStorage.getItem('aman_cache');
-  if (c) { try { DATA = JSON.parse(c); render(); } catch (e) {} }
+  if (c) { try { DATA = JSON.parse(c); safe(render); } catch (e) {} }
   applyHash();
   loadData(false);
 })();
