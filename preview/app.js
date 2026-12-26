@@ -775,6 +775,7 @@ function renderReport() {
   if (sel) sel.style.display = REP_OFF ? 'block' : 'none';
   $('#repArea').innerHTML = `
     <div class="rep-head"><span>${title}</span><span>${fmt(rows.length)} قسط · ${fmt(total)} ج.م</span></div>
+    <div style="font-size:10.5px;color:var(--muted);font-weight:700;margin-bottom:6px">المعروض: ${REP_OFF ? 'أخصائي — ' + REP_OFF.split('(')[0] : 'كل الفرع'}</div>
     <div style="font-size:10.5px;color:var(--muted);font-weight:700;margin-bottom:6px">تاريخ التقرير: ${new Date().toLocaleDateString('ar-EG')} · أمان — فريق البشبيشي</div>
     <table class="rep-tbl"><thead><tr>
       <th>اسم العميل</th><th>المبلغ</th><th>معاد القسط</th><th>الموبايل</th><th>الأخصائي</th>
@@ -1216,7 +1217,7 @@ function go(s, noPush) {
   if (s === 'req') { safe(loadRequests); safe(() => setReqTab(REQ_KIND)); }
   if (s === 'score') safe(renderScore);
   if (s === 'promises') safe(renderPromises);
-  if (s === 'report') safe(renderReport);
+  if (s === 'report') { REP_OFF = ''; const s0 = $('#repOfficer'); if (s0) s0.selectedIndex = 0; safe(renderReport); }
   if (s === 'more') safe(paintMorning);
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
   window.scrollTo({ top: 0, behavior: 'instant' });
@@ -1283,14 +1284,19 @@ document.addEventListener('click', e => {
   if (c) { navigator.clipboard?.writeText(c.dataset.copy); toast('اتنسخ الكود'); }
 });
 
-$('#repBranch').addEventListener('click', () => { REP_OFF = ''; safe(renderReport); });
+$('#repBranch').addEventListener('click', () => {
+  REP_OFF = '';
+  const s = $('#repOfficer');
+  if (s) s.selectedIndex = 0;
+  safe(renderReport);
+});
 $('#repPick').addEventListener('click', () => { REP_OFF = $('#repOfficer').value || ''; safe(renderReport); });
 $('#repOfficer').addEventListener('change', () => { REP_OFF = $('#repOfficer').value || ''; safe(renderReport); });
 $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 61'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 62'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1358,7 +1364,7 @@ $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#c
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=61', { updateViaCache: 'none' }).then(reg => {
+    navigator.serviceWorker.register('./sw.js?v=62', { updateViaCache: 'none' }).then(reg => {
       try { reg.update(); } catch (e) {}
       setInterval(() => { try { reg.update(); } catch (e) {} }, 30 * 60 * 1000);
       document.addEventListener('visibilitychange', () => {
