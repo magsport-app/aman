@@ -278,6 +278,17 @@ nav.tabs button.on .dotnav{opacity:1}
   </section>
 
   <!-- ============ MORE ============ -->
+  <!-- ============ HIDDEN CLIENTS ============ -->
+  <section class="screen" id="s-hidden">
+    <button class="backlink" data-goto="more">‹ رجوع للمزيد</button>
+    <div class="card kpi wide" style="margin-bottom:12px">
+      <div class="lab"><span class="dot" style="background:var(--muted)"></span>عملاء مخفيين من المتأخرات</div>
+      <div class="sub" id="hiddenCount"></div>
+      <div class="sub">الإخفاء على التليفون بس — مش بيغيّر أي حاجة على البوابة.</div>
+    </div>
+    <div id="hiddenList"></div>
+  </section>
+
   <section class="screen" id="s-more">
     <div class="listcard">
       <button class="item" id="moreRefresh">
@@ -288,6 +299,11 @@ nav.tabs button.on .dotnav{opacity:1}
       <button class="item" id="moreInstall">
         <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span>
         <span class="tx">تثبيت التطبيق على الشاشة<small>يفتح زي أي تطبيق من غير متصفح</small></span>
+        <span class="go">‹</span>
+      </button>
+      <button class="item" data-goto="hidden">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m4 4 16 16"/></svg></span>
+        <span class="tx">المخفيين<small>عملاء أخفيتهم من المتأخرات — تقدر ترجّعهم</small></span>
         <span class="go">‹</span>
       </button>
       <button class="item" id="moreAbout">
