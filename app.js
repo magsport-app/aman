@@ -175,10 +175,12 @@ function render() {
     sub: `${fmt(mtd.count)} تمويل الشهر الحالي`,
     foot: 'الإنتاجية'
   });
-  if (avgRate != null) hbHtml += box({
+  const branchRate = t.collection_rate || null;
+  if (branchRate || avgRate != null) hbHtml += box({
     goto: 'rate', dot: '#8a6a1a', label: 'نسبة السداد',
-    val: `${avgRate.toFixed(0)}%`,
-    sub: `متوسط ${fmt(rated.length)} من ${fmt((DATA.officers || []).length)} محفظة`,
+    val: `${(branchRate ? branchRate.pct : avgRate).toFixed(1)}%`,
+    sub: branchRate ? `الفرع · ${shortMoney(branchRate.paid)} من ${shortMoney(branchRate.total)} ج.م`
+                    : `متوسط ${fmt(rated.length)} من ${fmt((DATA.officers || []).length)} محفظة`,
     foot: 'نسب السداد'
   });
   ensureHome().innerHTML = hbHtml;
@@ -310,11 +312,16 @@ function renderRate() {
     .sort((x, y) => y.collection_rate - x.collection_rate);
   const total = (DATA.officers || []).length;
   const avg = rated.length ? rated.reduce((s, o) => s + o.collection_rate, 0) / rated.length : null;
-  $('#rateTop').innerHTML = avg != null ? `<div class="card kpi wide">
+  const br = (DATA.totals || {}).collection_rate || null;
+  $('#rateTop').innerHTML = br ? `<div class="card kpi wide">
+      <div class="lab"><span class="dot" style="background:var(--gold)"></span>نسبة السداد — فرع سيدى غازى</div>
+      <div class="val num">${br.pct.toFixed(2)}%</div>
+      <div class="sub">${money(br.paid)} مسدد من ${money(br.total)} · تقرير نسبة السداد</div>
+    </div>` : (avg != null ? `<div class="card kpi wide">
       <div class="lab"><span class="dot" style="background:var(--gold)"></span>متوسط نسبة السداد</div>
       <div class="val num">${avg.toFixed(1)}%</div>
       <div class="sub">محسوب من ${fmt(rated.length)} محفظة من ${fmt(total)} — الباقي لسه مش متوصل</div>
-    </div>` : '';
+    </div>` : '');
   $('#rateList').innerHTML = rated.length ? rated.map(o => `
     <div class="offcard" data-officer="${o.name.replace(/"/g, '&quot;')}" style="padding:12px 14px;cursor:pointer">
       <div class="offtop"><div class="av">${initials(o.name)}</div>
@@ -460,7 +467,7 @@ $('#moreInstall').addEventListener('click', async () => {
 
 /* service worker */
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=6').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=7').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
