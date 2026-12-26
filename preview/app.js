@@ -1090,7 +1090,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#chipUpdated').classList.contains('busy')) return; refreshNow(); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=56').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=57').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
