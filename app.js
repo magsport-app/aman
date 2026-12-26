@@ -35,6 +35,21 @@ function relTime(isoStr) {
 const initials = n => ((n || '').trim().split(/\s+/)[0] || '')[0] || '';
 
 /* ---------- data ---------- */
+let TOKENIZED = false;
+async function ensureToken() {
+  if (!KEY) return false;
+  if (TOKENIZED) return true;
+  try {
+    const r = await fetch(API.replace(/\/$/, '') + '/enroll?k=' + encodeURIComponent(KEY), { method: 'POST' });
+    if (r.ok) {
+      const j = await r.json();
+      if (j.token) { KEY = j.token; localStorage.setItem('aman_key', KEY); }
+      TOKENIZED = true;
+      return true;
+    }
+    return false;
+  } catch (e) { return true; }
+}
 function showGate(err) {
   const g = $('#gate'); g.hidden = false;
   $('#gateErr').hidden = !err;
@@ -42,6 +57,7 @@ function showGate(err) {
 }
 async function loadData(force) {
   const base = API.replace(/\/$/, '');
+  if (KEY && !(await ensureToken())) { showGate(true); $('#chipUpdated').innerHTML = '<i style="background:#ff9a8a"></i><span>الرمز مش صالح</span>'; return false; }
   const url = base + '/data' + (KEY ? '?k=' + encodeURIComponent(KEY) : '');
   $('#btnRefresh').classList.add('spin');
   try {
@@ -274,7 +290,7 @@ $('#moreAbout').addEventListener('click', () => toast('مساعد أمان — �
 $('#gateBtn').addEventListener('click', () => {
   const v = $('#gateInput').value.trim();
   if (!v) return;
-  KEY = v; localStorage.setItem('aman_key', v);
+  KEY = v; TOKENIZED = false; localStorage.setItem('aman_key', v);
   loadData(true).then(ok => { if (ok) { $('#gate').hidden = true; toast('تمام، البيانات وصلت'); } });
 });
 $('#gateInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('#gateBtn').click(); });
@@ -310,7 +326,7 @@ window.addEventListener('hashchange', applyHash);
 (function boot() {
   if (location.hash.startsWith('#k=')) {
     const k = decodeURIComponent(location.hash.slice(3));
-    if (k) { KEY = k; localStorage.setItem('aman_key', k); }
+    if (k) { KEY = k; TOKENIZED = false; localStorage.setItem('aman_key', k); }
     history.replaceState(null, '', location.pathname + location.search);
   }
   const c = localStorage.getItem('aman_cache');
