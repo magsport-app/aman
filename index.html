@@ -108,7 +108,7 @@ h2.sec .cnt{font-weight:600;color:var(--muted);font-size:12px}
 .row:last-child{border-bottom:0}
 .av{width:34px;height:34px;border-radius:11px;background:var(--brand-ink);color:var(--brand);display:grid;place-items:center;font-weight:800;font-size:13px;flex:0 0 auto}
 .row .mid{flex:1;min-width:0}
-.row .nm{font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .nm{font-weight:700;font-size:13.5px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .row .mt{font-size:11.5px;color:var(--muted);font-weight:600;margin-top:1px;display:flex;gap:8px;flex-wrap:wrap}
 .row .end{text-align:left;flex:0 0 auto}
 .row .amt{font-weight:800;font-size:13.5px}
@@ -147,7 +147,7 @@ h2.sec .cnt{font-weight:600;color:var(--muted);font-size:12px}
 .empty svg{width:40px;height:40px;opacity:.35;display:block;margin:0 auto 10px}
 .client{padding:13px 14px;margin-bottom:10px;border-radius:var(--r);background:#fff;border:1px solid var(--line);box-shadow:var(--shadow)}
 .client .top{display:flex;align-items:flex-start;gap:10px}
-.client .nm{font-weight:800;font-size:14px;flex:1}
+.client .nm{font-weight:800;font-size:14px;flex:1;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .client .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:11px;padding-top:11px;border-top:1px dashed var(--line)}
 .client .grid div{font-size:11px;color:var(--muted);font-weight:700}
 .client .grid b{display:block;font-size:13px;color:var(--ink);font-weight:700;margin-top:1px}
