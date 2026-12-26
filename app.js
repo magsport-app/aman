@@ -3,6 +3,13 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const fmt = n => (n == null || isNaN(n)) ? '—' : Math.round(n).toLocaleString('en-US');
 const money = n => fmt(n) + ' ج.م';
+const shortMoney = n => {
+  if (n == null || isNaN(n)) return '—';
+  const v = Math.abs(n);
+  if (v >= 1e6) return (n / 1e6).toFixed(v >= 1e7 ? 0 : 1) + ' مليون';
+  if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
+  return fmt(n);
+};
 const API = localStorage.getItem('aman_api') || 'https://aman-data.mi5544do.workers.dev';
 let KEY = localStorage.getItem('aman_key') || '';
 const DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
@@ -88,42 +95,59 @@ function render() {
   $('#moreUpdated').textContent = new Date(DATA.generated_at).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
   if (DATA.branch) $('#branchName').textContent = DATA.branch;
 
-  /* home KPIs — only what the snapshot actually carries */
-  let k = `<div class="kpi k-due"><div class="lab"><span class="dot"></span>أقساط النهاردة</div>
-      <div class="val num">${fmt(t.due_today?.count ?? 0)} <small>قسط</small></div>
-      <div class="sub num">${money(t.due_today?.amount ?? 0)}</div></div>`;
-  if (t.collected_yesterday) k += `<div class="kpi k-col"><div class="lab"><span class="dot"></span>تحصيل أمس</div>
-      <div class="val num ok">${fmt(t.collected_yesterday.amount)}</div>
-      <div class="sub">${fmt(t.collected_yesterday.count)} قسط مسدد</div></div>`;
-  k += `<div class="kpi k-late"><div class="lab"><span class="dot"></span>متأخرات</div>
-      <div class="val num danger">${fmt(t.overdue?.count ?? 0)} <small>قسط</small></div>
-      <div class="sub num">${money(t.overdue?.amount ?? 0)}</div></div>`;
-  if (t.outstanding) k += `<div class="kpi k-out wide" data-goto="off" style="cursor:pointer">
-      <div class="lab"><span class="dot"></span>رصيد المحافظ</div>
-      <div class="val num">${fmt(t.outstanding.amount)}</div>
-      <div class="sub">${fmt(t.outstanding.clients)} عميل</div>
-      <div style="margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:800;color:var(--brand)">
-        <span>محافظ الأخصائيين</span><span style="color:#a8b8b0;font-size:15px;line-height:1">‹</span></div></div>`;
-  $('#homeKpis').innerHTML = k;
-
-  /* home today */
+  /* home — six boxes, two per row, each tapping through to its section */
   const today = (DATA.due || []).filter(x => x.date === iso(new Date()));
-  $('#todayCnt').textContent = today.length ? `${today.length} قسط` : '';
-  $('#homeToday').innerHTML = today.length
-    ? `<div class="rows">${today.slice(0, 6).map(r => rowHTML(r)).join('')}</div>
-       ${today.length > 6 ? `<button class="item" data-goto="dues" style="width:100%;margin-top:8px;border-radius:12px;background:#fff;border:1px solid var(--line)"><span class="tx">كل أقساط النهاردة (${today.length})</span><span class="go">‹</span></button>` : ''}`
-    : emptyHTML('مفيش أقساط مستحقة النهاردة');
-
   const late = (DATA.overdue || []);
-  $('#lateCnt').textContent = late.length ? `${late.length} قسط · ${money(t.overdue?.amount)}` : '';
-  $('#homeLate').innerHTML = late.length
-    ? `<div class="rows">${late.slice(0, 4).map(r => rowHTML(r, true)).join('')}</div>
-       ${late.length > 4 ? `<button class="item" data-goto="dues" data-tab="late" style="width:100%;margin-top:8px;border-radius:12px;background:#fff;border:1px solid var(--line)"><span class="tx">كل المتأخرات (${late.length})</span><span class="go">‹</span></button>` : ''}`
-    : emptyHTML('مفيش متأخرات');
+  const out = t.outstanding || null;
+  const offs = (DATA.officers || []).slice().sort((x, y) => (y.outstanding || 0) - (x.outstanding || 0));
+  const mtd = t.mtd_disbursed || null;
+  const rated = (DATA.officers || []).filter(o => o.collection_rate != null);
+  const avgRate = rated.length ? rated.reduce((s, o) => s + o.collection_rate, 0) / rated.length : null;
 
-  const offs = DATA.officers || [];
-  $('#homeOfficers').innerHTML = offs.length ? offs.slice(0, 4).map(o => offCard(o, true)).join('') : '';
-  $('#homeOffSec').hidden = !offs.length;
+  const box = o => `<div class="hbox" data-goto="${o.goto}"${o.tab ? ` data-tab="${o.tab}"` : ''}>
+      <div class="hb-lab"><span class="dot" style="${o.dot ? `background:${o.dot}` : ''}"></span>${o.label}</div>
+      <div class="hb-val num">${o.val}</div>
+      <div class="hb-sub">${o.sub}</div>
+      <div class="hb-go"><span>${o.foot}</span><i>‹</i></div>
+    </div>`;
+
+  let hbHtml = box({
+    goto: 'dues', tab: 'today', label: 'أقساط النهاردة',
+    val: `${fmt(today.length)} <small>قسط</small>`,
+    sub: today.length ? money(t.due_today?.amount ?? 0) : 'مفيش مستحق النهاردة',
+    foot: 'الأقساط'
+  });
+  hbHtml += box({
+    goto: 'dues', tab: 'late', dot: 'var(--danger)', label: 'المتأخرات',
+    val: `${fmt(late.length)} <small>قسط</small>`,
+    sub: late.length ? money(t.overdue?.amount ?? 0) : 'مفيش متأخرات',
+    foot: 'المتأخرات'
+  });
+  if (out) hbHtml += box({
+    goto: 'off', dot: 'var(--gold)', label: 'رصيد المحافظ',
+    val: `${shortMoney(out.amount)} <small>ج.م</small>`,
+    sub: `${fmt(out.clients)} عميل`,
+    foot: 'المحافظ'
+  });
+  if (offs.length) hbHtml += box({
+    goto: 'off', dot: '#2f6f9e', label: 'محافظ الأخصائيين',
+    val: `${fmt(offs.length)} <small>محفظة</small>`,
+    sub: `أعلى رصيد ${shortMoney(offs[0].outstanding)} ج.م`,
+    foot: 'الأخصائيين'
+  });
+  if (mtd) hbHtml += box({
+    goto: 'prod', dot: 'var(--brand-2)', label: 'الإنتاجية',
+    val: `${shortMoney(mtd.amount)} <small>ج.م</small>`,
+    sub: `${fmt(mtd.count)} تمويل الشهر الحالي`,
+    foot: 'الإنتاجية'
+  });
+  if (avgRate != null) hbHtml += box({
+    goto: 'rate', dot: '#8a6a1a', label: 'نسبة السداد',
+    val: `${avgRate.toFixed(0)}%`,
+    sub: `متوسط ${fmt(rated.length)} من ${fmt((DATA.officers || []).length)} محفظة`,
+    foot: 'نسب السداد'
+  });
+  $('#homeBoxes').innerHTML = hbHtml;
 
   renderDues();
   renderOfficers();
@@ -221,8 +245,21 @@ function renderOfficers() {
   const offs2 = DATA.officers || [];
   $('#offList').innerHTML = offs2.length ? offs2.map(o => offCard(o, false)).join('')
     : `<div class="card empty" style="padding:26px 18px">بيانات المحافظ والإنتاجية لسه مش متوصلة — هتيجي في تحديث بعد كده</div>`;
-  const prod = (DATA.officers || []).filter(o => o.mtd_count != null);
+  renderProd();
+  renderRate();
+}
+
+function renderProd() {
+  if (!DATA) return;
+  const t = DATA.totals || {};
+  const mtd = t.mtd_disbursed || null;
+  const prod = (DATA.officers || []).filter(o => o.mtd_count != null).sort((x, y) => (y.mtd_amount || 0) - (x.mtd_amount || 0));
   const maxMtd = Math.max(1, ...prod.map(o => o.mtd_amount || 0));
+  $('#prodTop').innerHTML = mtd ? `<div class="card kpi wide">
+      <div class="lab"><span class="dot" style="background:var(--brand-2)"></span>صرف الفرع الشهر الحالي</div>
+      <div class="val num">${money(mtd.amount)} <small>ج.م</small></div>
+      <div class="sub">${fmt(mtd.count)} تمويل · ${fmt(prod.length)} من ${fmt((DATA.officers || []).length)} محفظة ليها بيانات صرف</div>
+    </div>` : '';
   $('#prodList').innerHTML = prod.length ? prod.map(o => `
     <div class="offcard" style="padding:12px 14px">
       <div class="offtop"><div><div class="nm" style="font-size:13px">${o.name}</div>
@@ -230,15 +267,28 @@ function renderOfficers() {
         <div class="tot"><b class="num">${o.collection_rate != null ? o.collection_rate.toFixed(0) + '%' : '—'}</b><span>نسبة السداد</span></div>
       </div>
       <div class="bar gold"><i style="width:${Math.round((o.mtd_amount || 0) / maxMtd * 100)}%"></i></div>
-    </div>`).join('') : emptyHTML('مفيش بيانات إنتاجية');
+    </div>`).join('') : emptyHTML('بيانات الإنتاجية لسه مش متوصلة — هتيجي في تحديث بعد كده');
+}
 
-  const t2 = DATA.totals || {};
-  if (t2.mtd_disbursed) {
-    $('#prodList').insertAdjacentHTML('afterbegin', `<div class="card" style="padding:12px 14px;margin-bottom:10px">
-      <div class="lab" style="font-size:11.5px;color:var(--muted);font-weight:700">إجمالي صرف الفرع الشهر الحالي</div>
-      <div class="val num" style="font-size:19px;font-weight:800;margin-top:4px">${money(t2.mtd_disbursed.amount)} <small style="font-size:11px;color:var(--muted)">${fmt(t2.mtd_disbursed.count)} تمويل</small></div>
-    </div>`);
-  }
+function renderRate() {
+  if (!DATA) return;
+  const rated = (DATA.officers || []).filter(o => o.collection_rate != null)
+    .sort((x, y) => y.collection_rate - x.collection_rate);
+  const total = (DATA.officers || []).length;
+  const avg = rated.length ? rated.reduce((s, o) => s + o.collection_rate, 0) / rated.length : null;
+  $('#rateTop').innerHTML = avg != null ? `<div class="card kpi wide">
+      <div class="lab"><span class="dot" style="background:var(--gold)"></span>متوسط نسبة السداد</div>
+      <div class="val num">${avg.toFixed(1)}%</div>
+      <div class="sub">محسوب من ${fmt(rated.length)} محفظة من ${fmt(total)} — الباقي لسه مش متوصل</div>
+    </div>` : '';
+  $('#rateList').innerHTML = rated.length ? rated.map(o => `
+    <div class="offcard" data-officer="${o.name.replace(/"/g, '&quot;')}" style="padding:12px 14px;cursor:pointer">
+      <div class="offtop"><div class="av">${initials(o.name)}</div>
+        <div><div class="nm" style="font-size:13px">${o.name}</div><div class="mt">${fmt(o.clients)} عميل</div></div>
+        <div class="tot"><b class="num">${o.collection_rate.toFixed(0)}%</b><span>سداد</span></div>
+      </div>
+      <div class="bar"><i style="width:${Math.max(0, Math.min(100, o.collection_rate))}%"></i></div>
+    </div>`).join('') : emptyHTML('نسب السداد لسه مش متوصلة');
 }
 
 /* ---------- officer clients + client sheet ---------- */
@@ -376,7 +426,7 @@ $('#moreInstall').addEventListener('click', async () => {
 
 /* service worker */
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=3').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=4').catch(() => {}));
 }
 
 /* deep links: #dues/range , #search/محمد */
@@ -392,7 +442,7 @@ function applyHash() {
   if (!h) return;
   const [s, ...rest0] = h.split('/');
   const rest = qs.get('q') ? [qs.get('q')] : rest0;
-  const map = { home: 'home', dues: 'dues', off: 'off', search: 'search', more: 'more', offclients: 'offclients' };
+  const map = { home: 'home', dues: 'dues', off: 'off', prod: 'prod', rate: 'rate', search: 'search', more: 'more', offclients: 'offclients' };
   if (map[s]) go(map[s]);
   const offParam = qs.get('off') || rest[0];
   if (s === 'off' && offParam) { PENDING = { kind: 'officer', v: offParam }; if (DATA) openOfficer(offParam); }
