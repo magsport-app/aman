@@ -1,7 +1,7 @@
-const CACHE = 'aman-v84';
+const CACHE = 'aman-v85';
 const SHELL = ['./', './index.html', './app.js', './manifest-v2.webmanifest',
   './fonts/Cairo-400.ttf', './fonts/Cairo-600.ttf', './fonts/Cairo-700.ttf', './fonts/Cairo-800.ttf',
-  './icons/icon-192-v2.png', './icons/icon-512-v2.png', './icons/maskable-192-v2.png', './icons/maskable-512-v2.png', './icons/apple-touch-icon-v2.png', './icons/favicon-32-v2.png', './icons/header-logo.png'];
+  './icons/icon-192-v2.png', './icons/icon-512-v2.png', './icons/maskable-192-v2.png', './icons/maskable-512-v2.png', './icons/apple-touch-icon-v2.png', './icons/favicon-32-v2.png', './icons/header-logo.png', './icons/badge-96-v3.png', './icons/notif-192-v3.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => {}));
 });
