@@ -153,30 +153,7 @@ function ensureShell() {
     <div id="rateTop"></div>
     <h2 class="sec">نسبة السداد لكل محفظة</h2>
     <div id="rateList"></div>`);
-  ensureScreen('req', `<button class="backlink" data-goto="home">‹ رجوع للرئيسية</button>
-    <div style="display:flex;gap:8px;margin-bottom:10px">
-      <button class="reqbtn primary" data-req="تكويد عميل">تكويد عميل</button>
-      <button class="reqbtn" data-req="رفع مرفقات">رفع مرفقات</button>
-    </div>
-    <div class="card" id="codePanel" style="padding:12px;margin-bottom:10px">
-      <div style="font-weight:800;font-size:13px;margin-bottom:9px">تكويد عميل — البيانات المطلوبة</div>
-      <div class="reqrow"><span class="reqnum">1</span><div class="reqfield"><label>صورة البطاقة — وش</label><input id="codeIdFront" type="file" accept="image/*" capture="environment"></div></div>
-      <div class="reqrow"><span class="reqnum">2</span><div class="reqfield"><label>صورة البطاقة — ضهر</label><input id="codeIdBack" type="file" accept="image/*" capture="environment"></div></div>
-      <div class="reqrow"><span class="reqnum">3</span><div class="reqfield"><label>رقم الموبايل</label><input id="codePhone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx"></div></div>
-      <div class="reqrow"><span class="reqnum">4</span><div class="reqfield"><label>العنوان التفصيلي</label><input id="codeAddress" type="text"></div></div>
-    </div>
-    <div class="card" style="padding:12px">
-      <textarea id="reqText" rows="4" style="width:100%;border:1px solid var(--line);border-radius:12px;padding:11px;font-family:inherit;font-size:13.5px"></textarea>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:9px">
-        <label for="reqFiles" style="background:#f0f4f1;font-weight:800;font-size:12.5px;padding:10px 12px;border-radius:11px">إرفاق ملفات</label>
-        <input id="reqFiles" type="file" multiple hidden>
-        <span id="reqFilesInfo" style="font-size:11.5px;color:var(--muted);font-weight:700"></span>
-        <button id="reqSend" style="margin-inline-start:auto;background:var(--brand);color:#fff;font-weight:800;padding:11px 18px;border-radius:11px">إرسال</button>
-      </div>
-      <div id="reqMsg" style="margin-top:9px;font-size:12.5px;font-weight:800"></div>
-    </div>
-    <h2 class="sec">طلباتك السابقة</h2>
-    <div id="reqList"></div>`);
+  ensureScreen('req', '<button class="backlink" data-goto="home">‹ رجوع للرئيسية</button>');
   ensureScreen('hidden', `<button class="backlink" data-goto="more">‹ رجوع للمزيد</button>
     <div class="card kpi wide" style="margin-bottom:12px">
       <div class="lab"><span class="dot" style="background:var(--muted)"></span>عملاء مخفيين من المتأخرات</div>
@@ -495,6 +472,44 @@ async function loadRequests() {
     renderReqList(j.requests || []);
   } catch (e) {}
 }
+function shrinkImage(file) {
+  return new Promise(res => {
+    if (!file || !/^image\//.test(file.type || '') || file.size < 900 * 1024) return res(file);
+    let url;
+    try { url = URL.createObjectURL(file); } catch (e) { return res(file); }
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const max = 1600;
+        const sc = Math.min(1, max / Math.max(img.naturalWidth || max, img.naturalHeight || max));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round((img.naturalWidth || max) * sc));
+        c.height = Math.max(1, Math.round((img.naturalHeight || max) * sc));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(b => {
+          URL.revokeObjectURL(url);
+          if (!b) return res(file);
+          const nm = (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg';
+          res(new File([b], nm, { type: 'image/jpeg' }));
+        }, 'image/jpeg', 0.82);
+      } catch (e) { URL.revokeObjectURL(url); res(file); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); res(file); };
+    img.src = url;
+  });
+}
+function paintFileChips() {
+  const box = $('#reqChips');
+  if (!box) return;
+  const list = [...(($('#reqFiles') || {}).files || []), ...[...document.querySelectorAll('#codeIdFront,#codeIdBack')].map(i => i.files && i.files[0]).filter(Boolean)];
+  box.innerHTML = list.map(f => `<span class="chipf">${(f.type || '').startsWith('image/') ? 'IMG' : 'FILE'} ${(f.name || 'x').slice(0, 26)} · ${Math.max(1, Math.round(f.size / 1024))}k</span>`).join('');
+  const info = $('#reqFilesInfo');
+  if (info) info.textContent = '';
+  ['codeIdFront', 'codeIdBack'].forEach(id => {
+    const el = document.getElementById(id), nm = document.getElementById(id + 'Name');
+    if (nm) nm.textContent = el && el.files && el.files[0] ? 'تم اختيار: ' + el.files[0].name.slice(0, 30) : '';
+  });
+}
 function readFileB64(file) {
   return new Promise((res, rej) => {
     const fr = new FileReader();
@@ -531,6 +546,23 @@ function paintCodePanel(st) {
     el.textContent = bad ? labels[k] : 'تمام';
   });
 }
+let REQ_KIND = 'تكويد عميل';
+function setReqTab(kind) {
+  REQ_KIND = kind === 'رفع مرفقات' ? 'رفع مرفقات' : 'تكويد عميل';
+  $$('[data-req]').forEach(b => {
+    const on = b.dataset.req === REQ_KIND;
+    b.classList.toggle('primary', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  const cp = $('#codePanel');
+  if (cp) cp.hidden = REQ_KIND !== 'تكويد عميل';
+  const t = $('#reqText');
+  if (t) {
+    t.value = REQ_KIND === 'تكويد عميل' ? '' : (REQ_TEMPLATES[REQ_KIND] || '');
+    if (REQ_KIND !== 'تكويد عميل') t.focus();
+  }
+  const m = $('#reqMsg'); if (m) m.textContent = '';
+}
 async function sendRequest() {
   const box = $('#reqText'), msg = $('#reqMsg'), btn = $('#reqSend');
   const coding = codePanelState();
@@ -552,8 +584,9 @@ async function sendRequest() {
   btn.disabled = true; btn.textContent = 'بيتبعت…'; msg.textContent = '';
   try {
     const attachments = [];
-    for (const f of files.slice(0, 10)) {
-      if (f.size > 4 * 1024 * 1024) { msg.style.color = 'var(--danger)'; msg.textContent = 'الملف ' + f.name + ' أكبر من 4 ميجا'; btn.disabled = false; btn.textContent = 'إرسال'; return; }
+    for (const raw of files.slice(0, 10)) {
+      const f = await shrinkImage(raw);
+      if (f.size > 5 * 1024 * 1024) { msg.style.color = 'var(--danger)'; msg.textContent = 'الملف ' + f.name + ' أكبر من 5 ميجا'; btn.disabled = false; btn.textContent = 'إرسال'; return; }
       attachments.push({ name: f.name, type: f.type || 'application/octet-stream', data: await readFileB64(f) });
     }
     if (!(await ensureToken())) throw new Error('no token');
@@ -562,9 +595,9 @@ async function sendRequest() {
     if (!r.ok || !j.ok) throw new Error(j.error || ('http ' + r.status));
     msg.style.color = 'var(--ok)';
     msg.textContent = 'تم الإرسال — إيلاف هترد عليك في الشات';
-    box.value = ''; if ($('#reqFiles')) $('#reqFiles').value = ''; if ($('#reqFilesInfo')) $('#reqFilesInfo').textContent = '';
+    box.value = ''; if ($('#reqFiles')) $('#reqFiles').value = ''; if ($('#reqFilesInfo')) $('#reqFilesInfo').textContent = ''; paintFileChips();
     ['#codeIdFront', '#codeIdBack', '#codePhone', '#codeAddress'].forEach(id => { const el = $(id); if (el) el.value = ''; });
-    const cp2 = $('#codePanel'); if (cp2) { cp2.hidden = true; cp2.querySelectorAll('[data-miss]').forEach(e => e.classList.remove('ok')); }
+    const cp2 = $('#codePanel'); if (cp2) { cp2.querySelectorAll('[data-miss]').forEach(e => e.classList.remove('ok')); }
     loadRequests();
   } catch (e) {
     msg.style.color = 'var(--danger)';
@@ -660,7 +693,11 @@ function renderOfficerClients(q) {
       <div class="end"><div class="amt num">${fmt(c.balance)} <small>ج.م</small></div></div>
     </div>`).join('')}</div>` : emptyHTML('مفيش عملاء');
 }
-function closeSheet() { $('#sheet').hidden = true; }
+function closeSheet() {
+  const sh = $('#sheet');
+  if (sh) sh.hidden = true;
+  if (history.state && history.state.sheet) { try { history.back(); } catch (e) {} }
+}
 function clientInfo(key) {
   const c = (DATA.clients || []).find(x => (x.code || x.name) === key) || {};
   const match = r => (r.code && r.code === c.code) || (r.name && r.name === c.name);
@@ -738,6 +775,7 @@ function openClient(key) {
   $('#sheet').dataset.key = c.code || c.name;
   $('#sheet').dataset.date = info.monthRows.length ? info.monthRows[0].date : '';
   $('#sheet').hidden = false;
+  try { history.pushState({ s: CUR_SCREEN, sheet: 1, t: Date.now() }, ''); } catch (e) {}
 }
 
 function showStatement() {
@@ -786,7 +824,11 @@ function renderOfficerClients(q) {
       <div class="end"><div class="amt num">${fmt(c.balance)} <small>ج.م</small></div></div>
     </div>`).join('')}</div>` : emptyHTML('مفيش عملاء');
 }
-function closeSheet() { $('#sheet').hidden = true; }
+function closeSheet() {
+  const sh = $('#sheet');
+  if (sh) sh.hidden = true;
+  if (history.state && history.state.sheet) { try { history.back(); } catch (e) {} }
+}
 function clientInfo(key) {
   const c = (DATA.clients || []).find(x => (x.code || x.name) === key) || {};
   const match = r => (r.code && r.code === c.code) || (r.name && r.name === c.name);
@@ -864,13 +906,28 @@ function renderSearch(q) {
 }
 
 /* ---------- nav ---------- */
-function go(s) {
+let CUR_SCREEN = 'home';
+let NAV_LOCK = false;
+function navTo(s) {
+  if (NAV_LOCK) return;
+  try { history.pushState({ s, t: Date.now() }, ''); } catch (e) {}
+}
+function go(s, noPush) {
+  CUR_SCREEN = s;
   $$('.screen').forEach(x => x.classList.toggle('on', x.id === 's-' + s));
   if (s === 'hidden') safe(renderHidden);
-  if (s === 'req') { safe(loadRequests); const cp = $('#codePanel'); if (cp) cp.hidden = false; }
+  if (s === 'req') { safe(loadRequests); safe(() => setReqTab(REQ_KIND)); }
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
   window.scrollTo({ top: 0, behavior: 'instant' });
+  if (!noPush) navTo(s);
 }
+window.addEventListener('popstate', e => {
+  const st = e.state || { s: 'home' };
+  const sh = $('#sheet');
+  if (!st.sheet && sh && !sh.hidden) { sh.hidden = true; }
+  NAV_LOCK = true;
+  try { go(st.s || 'home', true); } finally { setTimeout(() => { NAV_LOCK = false; }, 0); }
+});
 
 /* ---------- events ---------- */
 $('#tabs').addEventListener('click', e => {
@@ -976,27 +1033,24 @@ $('#moreInstall').addEventListener('click', async () => {
 })();
 document.addEventListener('click', e => {
   const rb = e.target.closest('[data-req]');
-  if (rb) {
-    const kind = rb.dataset.req;
-    const t = $('#reqText');
-    if (t) { t.value = kind === 'تكويد عميل' ? '' : (REQ_TEMPLATES[kind] || ''); if (kind !== 'تكويد عميل') t.focus(); }
-    const cp = $('#codePanel');
-    if (cp) cp.hidden = kind !== 'تكويد عميل';
-    if (kind === 'تكويد عميل') { const f = $('#codeIdFront'); if (f) f.focus(); }
-    const m = $('#reqMsg'); if (m) m.textContent = '';
-    return;
-  }
+  if (rb) { e.preventDefault(); setReqTab(rb.dataset.req); return; }
 });
 $('#reqSend') && $('#reqSend').addEventListener('click', sendRequest);
-$('#reqFiles') && $('#reqFiles').addEventListener('change', e => {
-  const n = e.target.files.length;
-  const info = $('#reqFilesInfo');
-  if (info) info.textContent = n ? n + ' ملف' : '';
+$('#reqPick') && $('#reqPick').addEventListener('click', e => {
+  e.preventDefault(); e.stopPropagation();
+  const f = $('#reqFiles');
+  if (f) { f.value = ''; f.click(); }
 });
+$('#reqFiles') && $('#reqFiles').addEventListener('change', e => { paintFileChips(); });
+document.addEventListener('click', e => {
+  const pf = e.target.closest('.pickf');
+  if (pf) { e.preventDefault(); const t = document.getElementById(pf.dataset.for); if (t) { t.value = ''; t.click(); } }
+});
+['#codeIdFront', '#codeIdBack'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', paintFileChips); });
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=33').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=37').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
