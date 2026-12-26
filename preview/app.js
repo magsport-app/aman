@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-26.26';
+const BUILD = '2026-12-26.27';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -65,7 +65,7 @@ const initials = n => ((n || '').trim().split(/\s+/)[0] || '')[0] || '';
 
 
 /* ---------- access: name + 4-digit code ----------
-   المدير بيفتح الفرع كله من غير كود، والأخصائي بيفتح محفظته بكود 4 أرقام.
+   رئيس المجموعة بيفتح الفرع كله بكوده، والأخصائي بيفتح محفظته بكوده.
    الأكواد محفوظة على السيرفر (KV: ocodes) — مش جوه التطبيق. */
 const MANAGER = 'محمد البشبيشي';
 const VKEY = 'aman_viewer_v1';
@@ -117,7 +117,7 @@ function renderWhoGate() {
   const cur = GATE_SEL || '';
   let html = `<button class="whoitem${cur === MANAGER ? ' on' : ''}" data-who="${MANAGER}">
       <span class="whoav" style="background:#0b5d4b;color:#fff">م</span>
-      <span class="whotx"><b>محمد البشبيشي</b><small>${GATE_MODE === 'manager' ? 'كل الفرع' : 'مدير الفرع — بكوده'}</small></span>
+      <span class="whotx"><b>محمد البشبيشي</b><small>${GATE_MODE === 'manager' ? 'كل الفرع' : 'رئيس المجموعة — بكوده'}</small></span>
       <span class="whock">✓</span></button>`;
   html += list.map(n => {
     const res = /مستقيل/.test(n);
@@ -146,7 +146,7 @@ function syncGateChrome() {
   if (lab) lab.textContent = GATE_SEL ? 'كود ' + shortName(GATE_SEL) : 'الكود';
   const t = $('#whoTitle'), sub = $('#whoSub');
   if (t) t.textContent = GATE_MODE === 'manager' ? 'تفتح محفظة مين؟' : 'مين اللي بيفتح التطبيق؟';
-  if (sub) sub.textContent = GATE_MODE === 'manager' ? 'اختار الأخصائي — من غير كود، انت المدير' : 'اسمك + الكود بتاعك. الكود بيفتح محفظتك انت بس.';
+  if (sub) sub.textContent = GATE_MODE === 'manager' ? 'اختار الأخصائي — من غير كود، انت رئيس المجموعة' : 'اسمك + الكود بتاعك. الكود بيفتح محفظتك انت بس.';
 }
 function showWhoGate(mode) {
   GATED = true;
@@ -179,7 +179,7 @@ function enter(name, as) {
   applyViewer();
   safe(render);
   safe(() => go('home'));
-  toast(name === MANAGER ? 'أهلاً يا مدير — كل الفرع' : (as === 'manager' ? 'بتشوف محفظة ' + shortName(name) : 'أهلاً ' + shortName(name)));
+  toast(name === MANAGER ? 'أهلاً يا رئيس المجموعة — كل الفرع' : (as === 'manager' ? 'بتشوف محفظة ' + shortName(name) : 'أهلاً ' + shortName(name)));
   if (!DATA) loadData(false);
 }
 async function confirmWho() {
@@ -193,7 +193,7 @@ async function confirmWho() {
     const r = await fetch(API.replace(/\/$/, '') + '/verify' + (KEY ? '?k=' + encodeURIComponent(KEY) : ''), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: GATE_SEL, code: code }) });
     const j = await r.json().catch(() => ({}));
     if (j && j.ok) { enter(GATE_SEL, GATE_SEL === MANAGER ? 'manager' : 'officer'); return; }
-    whoErr(j && j.error === 'no_code' ? 'الاسم ده لسه من غير كود — كلّم المدير' : 'الكود غلط — جرّب تاني');
+    whoErr(j && j.error === 'no_code' ? 'الاسم ده لسه من غير كود — كلّم رئيس المجموعة' : 'الكود غلط — جرّب تاني');
   } catch (e) { whoErr('مفيش اتصال — جرّب تاني'); }
   if (btn) { btn.disabled = false; btn.textContent = 'دخول'; }
 }
@@ -236,7 +236,7 @@ async function renderCodes() {
       <div class="av" style="background:#0b5d4b;color:#fff">م</div>
       <div class="mid"><div class="nm">محمد البشبيشي</div>
         <div class="mt"><span class="num" style="font-size:17px;font-weight:900;letter-spacing:4px">${mgrCode || '—'}</span></div>
-        <div class="mt"><span>كود المدير — بيفتح الفرع كله</span></div></div>
+        <div class="mt"><span>كود رئيس المجموعة — بيفتح الفرع كله</span></div></div>
       <div class="end">${mgrCode ? `<button class="mini" data-copy-code="${MANAGER}" style="background:#eef6f2;color:#0b5d4b;border:1px solid #cfe3d9;border-radius:9px;padding:6px 10px;font-family:inherit;font-weight:800;font-size:11.5px">نسخ</button>` : ''}</div>
     </div>`;
   const rows = names.map(n => {
@@ -522,7 +522,7 @@ function renderInner() {
   $('#chipDemo').hidden = DATA.source !== 'demo';
   $('#moreUpdated').textContent = new Date(DATA.generated_at).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
   const _v = viewer(); const _ws = $('#whoState');
-  if (_ws) _ws.textContent = _v ? (_v.as === 'manager' ? (_v.n === MANAGER ? 'المدير — كل الفرع' : 'المدير · محفظة ' + shortName(_v.n)) : shortName(_v.n)) : 'مش متسجل';
+  if (_ws) _ws.textContent = _v ? (_v.as === 'manager' ? (_v.n === MANAGER ? 'رئيس المجموعة — كل الفرع' : 'رئيس المجموعة · محفظة ' + shortName(_v.n)) : shortName(_v.n)) : 'مش متسجل';
   const _mc = $('#moreCodes'), _mo = $('#moreViewOff'), _mb = $('#moreBranch');
   if (_mc) _mc.style.display = isManager() ? '' : 'none';
   if (_mo) _mo.style.display = isManager() ? '' : 'none';
@@ -1385,7 +1385,7 @@ function monthCompareHTML() {
   const c = monthCompare();
   if (!c) return isManager() ? '' : `<div class="card" style="padding:12px;margin-bottom:12px">
       <div class="lab" style="font-size:11px;color:var(--muted);font-weight:800">مقارنة الشهر</div>
-      <div class="sub" style="margin-top:4px;font-size:12px">مقارنة الشهر على مستوى الفرع — متاحة للمدير.</div>
+      <div class="sub" style="margin-top:4px;font-size:12px">مقارنة الشهر على مستوى الفرع — متاحة لرئيس المجموعة.</div>
     </div>`;
   if (!c.prev) {
     return `<div class="card" style="padding:12px;margin-bottom:12px">
@@ -1779,7 +1779,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 83'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 84'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1859,7 +1859,7 @@ $('#moreCodes') && $('#moreCodes').addEventListener('click', () => go('codes'));
 $('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=83', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=84', { updateViaCache: 'none' }).catch(() => {});
   });
   let reloaded = false;
   // no forced reload: a new service worker takes over on the next open
