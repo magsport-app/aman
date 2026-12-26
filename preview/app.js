@@ -542,6 +542,23 @@ function paintCodePanel(st) {
     el.textContent = bad ? labels[k] : 'تمام';
   });
 }
+let REQ_KIND = 'تكويد عميل';
+function setReqTab(kind) {
+  REQ_KIND = kind === 'رفع مرفقات' ? 'رفع مرفقات' : 'تكويد عميل';
+  $$('[data-req]').forEach(b => {
+    const on = b.dataset.req === REQ_KIND;
+    b.classList.toggle('primary', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  const cp = $('#codePanel');
+  if (cp) cp.hidden = REQ_KIND !== 'تكويد عميل';
+  const t = $('#reqText');
+  if (t) {
+    t.value = REQ_KIND === 'تكويد عميل' ? '' : (REQ_TEMPLATES[REQ_KIND] || '');
+    if (REQ_KIND !== 'تكويد عميل') t.focus();
+  }
+  const m = $('#reqMsg'); if (m) m.textContent = '';
+}
 async function sendRequest() {
   const box = $('#reqText'), msg = $('#reqMsg'), btn = $('#reqSend');
   const coding = codePanelState();
@@ -576,7 +593,7 @@ async function sendRequest() {
     msg.textContent = 'تم الإرسال — إيلاف هترد عليك في الشات';
     box.value = ''; if ($('#reqFiles')) $('#reqFiles').value = ''; if ($('#reqFilesInfo')) $('#reqFilesInfo').textContent = ''; paintFileChips();
     ['#codeIdFront', '#codeIdBack', '#codePhone', '#codeAddress'].forEach(id => { const el = $(id); if (el) el.value = ''; });
-    const cp2 = $('#codePanel'); if (cp2) { cp2.hidden = true; cp2.querySelectorAll('[data-miss]').forEach(e => e.classList.remove('ok')); }
+    const cp2 = $('#codePanel'); if (cp2) { cp2.querySelectorAll('[data-miss]').forEach(e => e.classList.remove('ok')); }
     loadRequests();
   } catch (e) {
     msg.style.color = 'var(--danger)';
@@ -879,7 +896,7 @@ function renderSearch(q) {
 function go(s) {
   $$('.screen').forEach(x => x.classList.toggle('on', x.id === 's-' + s));
   if (s === 'hidden') safe(renderHidden);
-  if (s === 'req') { safe(loadRequests); const cp = $('#codePanel'); if (cp) cp.hidden = false; }
+  if (s === 'req') { safe(loadRequests); safe(() => setReqTab(REQ_KIND)); }
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -988,16 +1005,7 @@ $('#moreInstall').addEventListener('click', async () => {
 })();
 document.addEventListener('click', e => {
   const rb = e.target.closest('[data-req]');
-  if (rb) {
-    const kind = rb.dataset.req;
-    const t = $('#reqText');
-    if (t) { t.value = kind === 'تكويد عميل' ? '' : (REQ_TEMPLATES[kind] || ''); if (kind !== 'تكويد عميل') t.focus(); }
-    const cp = $('#codePanel');
-    if (cp) cp.hidden = kind !== 'تكويد عميل';
-    if (kind === 'تكويد عميل') { const f = $('#codeIdFront'); if (f) f.focus(); }
-    const m = $('#reqMsg'); if (m) m.textContent = '';
-    return;
-  }
+  if (rb) { e.preventDefault(); setReqTab(rb.dataset.req); return; }
 });
 $('#reqSend') && $('#reqSend').addEventListener('click', sendRequest);
 $('#reqPick') && $('#reqPick').addEventListener('click', e => {
@@ -1010,7 +1018,7 @@ $('#reqFiles') && $('#reqFiles').addEventListener('change', e => { paintFileChip
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=34').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=35').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
