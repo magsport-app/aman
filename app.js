@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-26.28';
+const BUILD = '2026-12-26.29';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -1068,6 +1068,23 @@ async function enableMorning() {
   toast('اتفعّل التنبيه الصباحي');
   morningNotify(true);
 }
+/* إشعار تجريبي — نفس أيقونة التنبيه الصباحي بالظبط، عشان تشوفها على الشريط فوق */
+async function testNotif() {
+  if (typeof Notification === 'undefined' || !('serviceWorker' in navigator)) { toast('الإشعارات مش مدعومة على المتصفح ده'); return; }
+  let perm = Notification.permission;
+  if (perm !== 'granted') { try { perm = await Notification.requestPermission(); } catch (e) {} }
+  if (perm !== 'granted') { toast('لازم توافق على الإشعارات الأول'); return; }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification('إشعار تجريبي — أيقونة التطبيق', {
+      body: 'لو شفت السهمين في الشريط فوق يبقى الأيقونة ظبطت. الإشعار ده مش من الأقساط.',
+      icon: './icons/notif-192-v3.png', badge: './icons/badge-96-v3.png',
+      dir: 'rtl', lang: 'ar', tag: 'aman-test', data: { url: './' }
+    });
+    toast('اتبعت الإشعار — بص على الشريط فوق');
+  } catch (e) { toast('مقدرتش أبعت الإشعار: ' + e.message); }
+}
+
 async function morningNotify(force) {
   if (!morningOn()) return;
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
@@ -1779,7 +1796,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 85'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 86'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1856,10 +1873,11 @@ $('#moreWho') && $('#moreWho').addEventListener('click', switchWho);
 $('#moreViewOff') && $('#moreViewOff').addEventListener('click', () => showWhoGate('manager'));
 $('#moreBranch') && $('#moreBranch').addEventListener('click', () => enter(MANAGER, 'manager'));
 $('#moreCodes') && $('#moreCodes').addEventListener('click', () => go('codes'));
+$('#moreTestNotif') && $('#moreTestNotif').addEventListener('click', testNotif);
 $('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=85', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=86', { updateViaCache: 'none' }).catch(() => {});
   });
   let reloaded = false;
   // no forced reload: a new service worker takes over on the next open
