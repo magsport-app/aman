@@ -372,6 +372,31 @@ function renderDues() {
   $('#duesBody').innerHTML = html;
 }
 
+function offCard(o, mini) {
+  const rate = o.collection_rate != null ? Math.max(0, Math.min(100, o.collection_rate)) : null;
+  if (mini) {
+    return `<div class="offcard" style="padding:11px 13px">
+      <div class="offtop"><div class="av">${initials(o.name)}</div>
+        <div><div class="nm" style="font-size:13px">${o.name}</div>
+        <div class="mt">${fmt(o.clients)} عميل${o.overdue_count ? ` · ${o.overdue_count} متأخر` : ''}</div></div>
+        <div class="tot"><b class="num">${fmt(o.outstanding)}</b><span>ج.م</span></div>
+      </div></div>`;
+  }
+  const doubtful = /مشكوك/.test(o.name);
+  return `<div class="offcard" data-officer="${o.name.replace(/"/g, '&quot;')}" style="cursor:pointer${doubtful ? ';border-color:#e6d29a;background:#fdfaf1' : ''}">
+    <div class="offtop"><div class="av" ${doubtful ? 'style="background:#f3e7c8;color:#8a6a1a"' : ''}>${doubtful ? '؟' : initials(o.name)}</div>
+      <div><div class="nm">${o.name}</div><div class="mt">${fmt(o.clients)} عميل</div></div>
+      <div class="tot"><b class="num">${fmt(o.outstanding)}</b><span>رصيد ج.م</span></div>
+    </div>
+    ${rate != null ? `<div class="bar"><i style="width:${rate}%"></i></div>` : ''}
+    <div class="offstats">
+      ${rate != null ? `<div>نسبة السداد<b class="num">${rate.toFixed(0)}%</b></div>` : ''}
+      <div>متأخرات<b class="num" style="color:${o.overdue_count ? 'var(--danger)' : 'var(--ink)'}">${fmt(o.overdue_count)} قسط</b></div>
+      <div>قيمة المتأخر<b class="num">${fmt(o.overdue_amount)}</b></div>
+      <div>صرف الشهر<b class="num">${fmt(o.mtd_amount)}</b></div>
+    </div></div>`;
+}
+
 function renderOfficers() {
   if (!DATA) return;
   const t = DATA.totals || {};
@@ -822,7 +847,7 @@ $('#moreInstall').addEventListener('click', async () => {
 /* service worker */
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=18').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=19').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
