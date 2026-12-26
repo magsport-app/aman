@@ -494,6 +494,7 @@ function renderSearch(q) {
 /* ---------- nav ---------- */
 function go(s) {
   $$('.screen').forEach(x => x.classList.toggle('on', x.id === 's-' + s));
+  if (s === 'hidden') safe(renderHidden);
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
