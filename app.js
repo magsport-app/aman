@@ -133,15 +133,16 @@ function ensureShell() {
 function hiddenList() {
   try { const v = JSON.parse(localStorage.getItem('aman_hidden') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
 }
-function hiddenCodes() { return new Set(hiddenList().map(x => x.code)); }
-function hideClient(code, name) {
-  if (!code) return;
-  const l = hiddenList().filter(x => x.code !== code);
-  l.push({ code, name: name || '', at: new Date().toISOString() });
+const instKey = (code, date) => code + '|' + date;
+function hiddenKeys() { return new Set(hiddenList().map(x => instKey(x.code, x.date))); }
+function hideInstallment(code, name, date, amount) {
+  if (!code || !date) return;
+  const l = hiddenList().filter(x => instKey(x.code, x.date) !== instKey(code, date));
+  l.push({ code, name: name || '', date, amount: amount || 0, at: new Date().toISOString() });
   localStorage.setItem('aman_hidden', JSON.stringify(l));
 }
-function unhideClient(code) {
-  localStorage.setItem('aman_hidden', JSON.stringify(hiddenList().filter(x => x.code !== code)));
+function unhideInstallment(code, date) {
+  localStorage.setItem('aman_hidden', JSON.stringify(hiddenList().filter(x => instKey(x.code, x.date) !== instKey(code, date))));
 }
 
 function render() {
@@ -220,7 +221,11 @@ function emptyHTML(txt) {
 }
 function rowHTML(r, late) {
   const phone = r.phone || '';
-  const badge = late && r.days_late != null ? `<span class="pill late">${r.days_late} يوم</span>` : '';
+  const badge = late
+    ? (r.days_late != null && r.days_late > 0
+        ? `<span class="pill late">${r.days_late} يوم</span>`
+        : `<span class="pill due">مستحق ${dmy(r.date)}</span>`)
+    : '';
   return `<div class="row" data-client="${r.code || r.name}" style="cursor:pointer">
     <div class="av">${initials(r.name)}</div>
     <div class="mid">
@@ -244,26 +249,55 @@ function setTab(t) {
 function renderDues() {
   if (!DATA) return;
   const q = ($('#duesSearch').value || '').trim();
-  let list, late = false;
-  if (tab === 'today') list = (DATA.due || []).filter(x => x.date === iso(new Date()));
-  else if (tab === 'range') list = (DATA.due || []);
-  else { const hid = hiddenCodes(); list = (DATA.overdue || []).filter(x => !hid.has(x.code)); late = true; }
-  if (q) list = list.filter(x => (x.name + ' ' + (x.officer || '') + ' ' + (x.phone || '')).includes(q));
+  const todayIso = iso(new Date());
+  const ym = todayIso.slice(0, 7);
+  let sections = [];
+  let summary = '';
 
-  if (!list.length) { $('#duesBody').innerHTML = emptyHTML(q ? 'مفيش نتايج' : (tab === 'late' ? 'مفيش متأخرات' : 'مفيش أقساط')); return; }
+  if (tab === 'today') {
+    const list = (DATA.due || []).filter(x => x.date === todayIso);
+    if (list.length) sections = [{ label: 'النهاردة', rows: list }];
+  } else if (tab === 'range') {
+    const g = {};
+    (DATA.due || []).forEach(x => (g[x.date] = g[x.date] || []).push(x));
+    sections = Object.keys(g).sort().map(k => ({ label: dayLabel(k), rows: g[k] }));
+  } else {
+    const hid = hiddenKeys();
+    const past = (DATA.overdue || []).filter(x => !hid.has(instKey(x.code, x.date)))
+      .sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+    const upcoming = (DATA.due || [])
+      .filter(x => x.date && x.date.slice(0, 7) === ym && x.date >= todayIso && !hid.has(instKey(x.code, x.date)))
+      .sort((x, y) => x.date.localeCompare(y.date));
+    if (past.length) sections.push({ label: 'فات معادها', rows: past });
+    if (upcoming.length) sections.push({ label: 'لسه جاي', rows: upcoming });
+    const all = past.concat(upcoming);
+    const total = all.reduce((s, x) => s + (x.amount || 0), 0);
+    summary = `<div class="card" style="padding:11px 13px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <div><div style="font-size:11.5px;color:var(--muted);font-weight:800">أقساط ${monthName(todayIso)} لسه متدفعتش</div>
+          <div class="num" style="font-weight:800;font-size:17px;margin-top:3px">${money(total)}</div></div>
+        <div class="num" style="font-weight:800;font-size:16px">${fmt(all.length)} <small style="font-size:11px;color:var(--muted)">قسط</small></div>
+      </div>`;
+  }
 
-  const groups = {};
-  list.forEach(x => { const k = late ? 'late' : x.date; (groups[k] = groups[k] || []).push(x); });
-  const keys = Object.keys(groups).sort((a, b) => a === 'late' ? -1 : b === 'late' ? 1 : a.localeCompare(b));
-  let html = '';
-  keys.forEach(k => {
-    const rows = groups[k];
-    const total = rows.reduce((s, x) => s + (x.amount || 0), 0);
+  if (q) {
+    sections = sections.map(s => ({ label: s.label, rows: s.rows.filter(x => ((x.name || '') + ' ' + (x.officer || '') + ' ' + (x.phone || '')).includes(q)) }))
+      .filter(s => s.rows.length);
+  }
+  if (!sections.length) {
+    const msg = q ? 'مفيش نتايج' : (tab === 'late' ? 'مفيش أقساط متبقية الشهر ده' : 'مفيش أقساط');
+    $('#duesBody').innerHTML = summary + emptyHTML(msg);
+    return;
+  }
+
+  let html = summary;
+  sections.forEach(s => {
+    const rows = s.rows;
+    const total = rows.reduce((acc, x) => acc + (x.amount || 0), 0);
     const byOff = {};
-    rows.forEach(x => byOff[x.officer || '—'] = (byOff[x.officer || '—'] || 0) + (x.amount || 0));
+    rows.forEach(x => { const o = x.officer || '—'; byOff[o] = (byOff[o] || 0) + (x.amount || 0); });
     html += `<div class="daygrp">
-      <div class="dayhead"><span class="d">${k === 'late' ? 'متأخرات' : dayLabel(k)}</span><span class="t num">${rows.length} قسط · ${money(total)}</span></div>
-      <div class="rows">${rows.map(r => rowHTML(r, late)).join('')}
+      <div class="dayhead"><span class="d">${s.label}</span><span class="t num">${rows.length} قسط · ${money(total)}</span></div>
+      <div class="rows">${rows.map(r => rowHTML(r, tab === 'late')).join('')}
         <div class="offsum">${Object.entries(byOff).map(([o, v]) => `<span>&#x200F;${o} · <b class="num">${fmt(v)}</b></span>`).join('')}</div>
       </div></div>`;
   });
@@ -272,31 +306,6 @@ function renderDues() {
   $('#duesBody').innerHTML = html;
 }
 
-/* ---------- officers ---------- */
-function offCard(o, mini) {
-  const rate = o.collection_rate != null ? Math.max(0, Math.min(100, o.collection_rate)) : null;
-  if (mini) {
-    return `<div class="offcard" style="padding:11px 13px">
-      <div class="offtop"><div class="av">${initials(o.name)}</div>
-        <div><div class="nm" style="font-size:13px">${o.name}</div>
-        <div class="mt">${fmt(o.clients)} عميل${o.overdue_count ? ` · ${o.overdue_count} متأخر` : ''}</div></div>
-        <div class="tot"><b class="num">${fmt(o.outstanding)}</b><span>ج.م</span></div>
-      </div></div>`;
-  }
-  const doubtful = /مشكوك/.test(o.name);
-  return `<div class="offcard" data-officer="${o.name.replace(/"/g,'&quot;')}" style="cursor:pointer${doubtful?';border-color:#e6d29a;background:#fdfaf1':''}">
-    <div class="offtop"><div class="av" ${doubtful?'style="background:#f3e7c8;color:#8a6a1a"':''}>${doubtful?'؟':initials(o.name)}</div>
-      <div><div class="nm">${o.name}</div><div class="mt">${fmt(o.clients)} عميل</div></div>
-      <div class="tot"><b class="num">${fmt(o.outstanding)}</b><span>رصيد ج.م</span></div>
-    </div>
-    ${rate != null ? `<div class="bar"><i style="width:${rate}%"></i></div>` : ''}
-    <div class="offstats">
-      ${rate != null ? `<div>نسبة السداد<b class="num">${rate.toFixed(0)}%</b></div>` : ''}
-      <div>متأخرات<b class="num" style="color:${o.overdue_count ? 'var(--danger)' : 'var(--ink)'}">${fmt(o.overdue_count)} قسط</b></div>
-      <div>قيمة المتأخر<b class="num">${fmt(o.overdue_amount)}</b></div>
-      <div>صرف الشهر<b class="num">${fmt(o.mtd_amount)}</b></div>
-    </div></div>`;
-}
 function renderOfficers() {
   if (!DATA) return;
   const t = DATA.totals || {};
@@ -313,17 +322,17 @@ function renderHidden() {
   const l = hiddenList();
   const el = $('#hiddenList');
   if (!el) return;
-  $('#hiddenCount').textContent = l.length ? `${l.length} عميل` : '';
-  el.innerHTML = l.length ? l.map(x => {
+  $('#hiddenCount').textContent = l.length ? `${l.length} قسط` : '';
+  el.innerHTML = l.length ? l.slice().reverse().map(x => {
     const c = (DATA.clients || []).find(y => y.code === x.code);
-    const bal = c ? fmt(c.balance) + ' ج.م' : '';
+    const nm = x.name || (c && c.name) || x.code;
     return `<div class="row" style="cursor:default">
-      <div class="av">${initials(x.name || (c && c.name) || '؟')}</div>
-      <div class="mid"><div class="nm">${x.name || (c && c.name) || x.code}</div>
-        <div class="mt"><span>${bal || x.code}</span></div></div>
-      <button data-unhide="${x.code}" style="font-size:11.5px;font-weight:800;color:var(--brand);background:var(--ok-soft);padding:8px 12px;border-radius:10px">رجّع</button>
+      <div class="av">${initials(nm || '؟')}</div>
+      <div class="mid"><div class="nm">${nm}</div>
+        <div class="mt"><span>${x.amount ? fmt(x.amount) + ' ج.م' : ''}${x.date ? ' · ' + monthName(x.date) : ''}</span></div></div>
+      <button data-unhide="${x.code}" data-date="${x.date || ''}" style="font-size:11.5px;font-weight:800;color:var(--brand);background:var(--ok-soft);padding:8px 12px;border-radius:10px">رجّع</button>
     </div>`;
-  }).join('') : emptyHTML('مفيش عملاء مخفيين');
+  }).join('') : emptyHTML('مفيش أقساط مخفية');
 }
 
 function renderProd() {
@@ -407,8 +416,11 @@ function clientInfo(key) {
   const phone = c.phone || (any && any.phone) || '';
   const instAmount = c.inst_amount != null ? c.inst_amount : (any && any.amount != null ? any.amount : null);
   const nextDate = c.next_date || (dueRows[0] && dueRows[0].date) || '';
+  const todayIso = iso(new Date());
+  const ym = todayIso.slice(0, 7);
+  const monthRows = lateRows.concat(dueRows.filter(r => r.date && r.date.slice(0, 7) === ym));
   return {
-    c, dueRows, lateRows, inInstallments: !!(dueRows.length || lateRows.length),
+    c, dueRows, lateRows, monthRows, inInstallments: !!(dueRows.length || lateRows.length),
     phone, instAmount, nextDate,
     lateCount: lateRows.length,
     lateAmount: lateRows.reduce((s, r) => s + (r.amount || 0), 0),
@@ -453,7 +465,7 @@ function openClient(key) {
       <a href="${wa(phone)}" target="_blank" rel="noopener" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#e7f6ec;color:#1f9d55;font-weight:800;padding:11px;border-radius:12px"><span style="width:17px;height:17px;display:inline-block">${WA_ICON}</span>واتساب</a></div>` : ''}
     <div style="display:flex;gap:8px;margin-bottom:12px">
       <button data-stmt="1" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#f0f4f1;color:var(--ink);font-weight:800;padding:11px;border-radius:12px">بيان الحالة</button>
-      ${lateRows.length ? `<button data-hide="${c.code}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--danger-soft);color:var(--danger);font-weight:800;padding:11px;border-radius:12px">إخفاء من المتأخرات</button>` : ''}
+      ${info.monthRows.length ? `<button data-hide="${c.code}" data-date="${info.monthRows[0].date}" data-amt="${info.monthRows[0].amount || 0}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--danger-soft);color:var(--danger);font-weight:800;padding:11px;border-radius:12px">إخفاء القسط</button>` : ''}
     </div>
     <div id="stmtBox" hidden style="padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px"></div>
     <div style="font-weight:800;font-size:13px;margin:6px 0">الأقساط المستحقة</div>
@@ -515,8 +527,11 @@ function clientInfo(key) {
   const phone = c.phone || (any && any.phone) || '';
   const instAmount = c.inst_amount != null ? c.inst_amount : (any && any.amount != null ? any.amount : null);
   const nextDate = c.next_date || (dueRows[0] && dueRows[0].date) || '';
+  const todayIso = iso(new Date());
+  const ym = todayIso.slice(0, 7);
+  const monthRows = lateRows.concat(dueRows.filter(r => r.date && r.date.slice(0, 7) === ym));
   return {
-    c, dueRows, lateRows, inInstallments: !!(dueRows.length || lateRows.length),
+    c, dueRows, lateRows, monthRows, inInstallments: !!(dueRows.length || lateRows.length),
     phone, instAmount, nextDate,
     lateCount: lateRows.length,
     lateAmount: lateRows.reduce((s, r) => s + (r.amount || 0), 0),
@@ -561,7 +576,7 @@ function openClient(key) {
       <a href="${wa(phone)}" target="_blank" rel="noopener" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#e7f6ec;color:#1f9d55;font-weight:800;padding:11px;border-radius:12px"><span style="width:17px;height:17px;display:inline-block">${WA_ICON}</span>واتساب</a></div>` : ''}
     <div style="display:flex;gap:8px;margin-bottom:12px">
       <button data-stmt="1" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#f0f4f1;color:var(--ink);font-weight:800;padding:11px;border-radius:12px">بيان الحالة</button>
-      ${lateRows.length ? `<button data-hide="${c.code}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--danger-soft);color:var(--danger);font-weight:800;padding:11px;border-radius:12px">إخفاء من المتأخرات</button>` : ''}
+      ${info.monthRows.length ? `<button data-hide="${c.code}" data-date="${info.monthRows[0].date}" data-amt="${info.monthRows[0].amount || 0}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--danger-soft);color:var(--danger);font-weight:800;padding:11px;border-radius:12px">إخفاء القسط</button>` : ''}
     </div>
     <div id="stmtBox" hidden style="padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px"></div>
     <div style="font-weight:800;font-size:13px;margin:6px 0">الأقساط المستحقة</div>
@@ -650,16 +665,16 @@ document.addEventListener('click', e => {
   if (st) { showStatement(); return; }
   const hd = e.target.closest('[data-hide]');
   if (hd) {
-    const code = hd.dataset.hide;
+    const code = hd.dataset.hide, date = hd.dataset.date, amt = Number(hd.dataset.amt || 0);
     const c = (DATA.clients || []).find(x => (x.code || x.name) === code);
-    hideClient(code, c ? c.name : '');
+    hideInstallment(code, c ? c.name : '', date, amt);
     closeSheet();
     renderDues();
-    toast('اتخفي من المتأخرات — تلاقيه في «المخفيين»');
+    toast('اتخفي القسط — تلاقيه في «المخفيين»');
     return;
   }
   const un = e.target.closest('[data-unhide]');
-  if (un) { unhideClient(un.dataset.unhide); renderHidden(); renderDues(); toast('رجع للقايمة'); return; }
+  if (un) { unhideInstallment(un.dataset.unhide, un.dataset.date); renderHidden(); renderDues(); toast('رجع القسط للقايمة'); return; }
   const cl = e.target.closest('[data-client]');
   if (cl) { openClient(cl.dataset.client); return; }
   const g = e.target.closest('[data-goto]');
@@ -690,7 +705,7 @@ $('#moreInstall').addEventListener('click', async () => {
 
 /* service worker */
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=16').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=17').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
