@@ -95,7 +95,7 @@ function render() {
   k += `<div class="kpi k-late"><div class="lab"><span class="dot"></span>متأخرات</div>
       <div class="val num danger">${fmt(t.overdue?.count ?? 0)} <small>قسط</small></div>
       <div class="sub num">${money(t.overdue?.amount ?? 0)}</div></div>`;
-  if (t.outstanding) k += `<div class="kpi k-out" data-goto="off" style="cursor:pointer">
+  if (t.outstanding) k += `<div class="kpi k-out wide" data-goto="off" style="cursor:pointer">
       <div class="lab"><span class="dot"></span>رصيد المحافظ</div>
       <div class="val num">${fmt(t.outstanding.amount)}</div>
       <div class="sub">${fmt(t.outstanding.clients)} عميل</div>
