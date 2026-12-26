@@ -11,17 +11,18 @@ const shortMoney = n => {
   return fmt(n);
 };
 const BUILD = '2026-12-26.21';
-(function guardBuild() {
+// build guard removed (it could reload the app on launch)
+(async function hardResetOnce() {
   try {
-    const m = document.querySelector('meta[name="build"]');
-    const htmlBuild = m ? m.content : '';
-    if (htmlBuild && htmlBuild !== BUILD) {
-      const key = 'aman_reloaded_for_' + BUILD;
-      if (!sessionStorage.getItem(key)) {
-        sessionStorage.setItem(key, '1');
-        location.replace(location.pathname + '?b=' + Date.now() + location.hash);
-        return;
-      }
+    if (localStorage.getItem('aman_reset_75') === '1') return;
+    localStorage.setItem('aman_reset_75', '1');
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister().catch(() => {})));
+    }
+    if (window.caches && caches.keys) {
+      const ks = await caches.keys();
+      await Promise.all(ks.map(k => caches.delete(k).catch(() => {})));
     }
   } catch (e) {}
 })();
@@ -1525,7 +1526,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 74'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 75'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1593,13 +1594,7 @@ $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#c
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=74', { updateViaCache: 'none' }).then(reg => {
-      try { reg.update(); } catch (e) {}
-      setInterval(() => { try { reg.update(); } catch (e) {} }, 30 * 60 * 1000);
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') { try { reg.update(); } catch (e) {} }
-      });
-    }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=75', { updateViaCache: 'none' }).catch(() => {});
   });
   let reloaded = false;
   // no forced reload: a new service worker takes over on the next open
