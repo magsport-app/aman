@@ -975,44 +975,63 @@ function weekNotify() {
   } catch (e) {}
 }
 
-/* ---------- installment calculator ---------- */
-function calcRate() { const v = parseFloat(localStorage.getItem('aman_calc_rate') || ''); return isFinite(v) ? v : null; }
+/* ---------- installment calculator (portal products) ---------- */
+const CALC_PRODUCTS = [
+  { id: 'poor3', name: 'تمويل أسر فقيرة ومحدودي الدخل 3', rate: null, admin: null },
+  { id: 'islamic50', name: 'المعاملات الاسلامية من 50 الى 100', rate: null, admin: null },
+  { id: 'islamic101', name: 'المعاملات الاسلامية من 101 الى 292', rate: null, admin: null }
+];
 function renderCalc() {
   const el = $('#calcBody');
   if (!el) return;
-  const rate = calcRate();
+  const saved = localStorage.getItem('aman_calc_product') || CALC_PRODUCTS[0].id;
   el.innerHTML = `
     <div class="card" style="padding:12px;margin-bottom:10px">
-      <div class="reqfield" style="margin-bottom:9px"><label>مبلغ التمويل (ج.م)</label>
-        <input id="calcAmount" type="number" inputmode="numeric" placeholder="10000" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:14px"></div>
-      <div class="reqfield" style="margin-bottom:9px"><label>المدة (شهور)</label>
+      <div class="reqfield" style="margin-bottom:10px"><label>نوع التمويل</label>
+        <select id="calcProduct" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:13px;font-weight:700;background:#fbfdfb">
+          ${CALC_PRODUCTS.map(p => `<option value="${p.id}"${p.id === saved ? ' selected' : ''}>${p.name}</option>`).join('')}
+        </select></div>
+      <div class="reqfield" style="margin-bottom:10px"><label>مبلغ التمويل (ج.م)</label>
+        <input id="calcAmount" type="number" inputmode="numeric" placeholder="50000" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:14px"></div>
+      <div class="reqfield" style="margin-bottom:10px"><label>المدة (شهور)</label>
         <input id="calcMonths" type="number" inputmode="numeric" placeholder="12" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:14px"></div>
-      <div class="reqfield" style="margin-bottom:9px"><label>نسبة التمويل الإسلامي % (من ALTS)</label>
-        <input id="calcRate" type="number" inputmode="decimal" value="${rate != null ? rate : ''}" placeholder="اكتبها من منصة التمويل الإسلامي" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:14px"></div>
       <button id="calcGo" style="width:100%;background:var(--brand);color:#fff;font-weight:800;padding:12px;border-radius:11px">احسب القسط</button>
-      <div style="font-size:10.5px;color:var(--muted);font-weight:700;margin-top:8px">النسبة بتتحفظ على التليفون بعد أول مرة. الحساب تقديري — التأكيد النهائي من البوابة.</div>
     </div>
     <div id="calcOut"></div>`;
   const go = () => {
+    const pid = ($('#calcProduct') || {}).value;
+    const prod = CALC_PRODUCTS.find(p => p.id === pid) || CALC_PRODUCTS[0];
+    localStorage.setItem('aman_calc_product', prod.id);
     const amount = parseFloat(($('#calcAmount') || {}).value || '');
     const months = parseInt(($('#calcMonths') || {}).value || '', 10);
-    const r = parseFloat(($('#calcRate') || {}).value || '');
     const out = $('#calcOut');
-    if (!isFinite(amount) || !months || months < 1) { out.innerHTML = emptyHTML('اكتب المبلغ والمدة'); return; }
-    if (!isFinite(r)) { out.innerHTML = emptyHTML('النسبة مش معروفة — اكتبها من منصة التمويل الإسلامي'); return; }
-    localStorage.setItem('aman_calc_rate', String(r));
-    const profit = amount * (r / 100);
+    if (!isFinite(amount) || amount <= 0 || !months || months < 1) { out.innerHTML = emptyHTML('اكتب المبلغ والمدة'); return; }
+    if (prod.rate == null) {
+      out.innerHTML = `<div class="card" style="padding:12px">
+        <div class="lab" style="font-size:11px;color:var(--muted);font-weight:800">${prod.name}</div>
+        <div class="sub" style="margin-top:6px;font-size:12.5px;font-weight:700">نسبة المنتج غير متاحة لحد ما تتسجل من حاسبة البوابة — مفيش تخمين.</div>
+      </div>`;
+      return;
+    }
+    const admin = prod.admin != null ? amount * (prod.admin / 100) : 0;
+    const profit = amount * (prod.rate / 100);
     const total = amount + profit;
     const inst = total / months;
+    const net = amount - admin;
     out.innerHTML = `<div class="card kpi wide">
-      <div class="lab"><span class="dot" style="background:var(--brand-2)"></span>القسط الشهري التقديري</div>
-      <div class="val num">${fmt(inst)} <small>ج.م</small></div>
-      <div class="sub">إجمالي ${fmt(total)} ج.م · ربح ${fmt(profit)} ج.م على ${fmt(amount)} ج.م لمدة ${fmt(months)} شهر</div>
+      <div class="lab"><span class="dot" style="background:var(--brand-2)"></span>${prod.name}</div>
+      <div class="val num">${fmt(inst)} <small>ج.م / شهر</small></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
+        <div><div style="font-size:10.5px;color:var(--muted);font-weight:700">المصاريف الإدارية</div>
+          <div class="num" style="font-size:15px;font-weight:800">${fmt(admin)} ج.م</div></div>
+        <div><div style="font-size:10.5px;color:var(--muted);font-weight:700">صافي المستلم</div>
+          <div class="num" style="font-size:15px;font-weight:800;color:var(--ok)">${fmt(net)} ج.م</div></div>
+      </div>
+      <div class="sub" style="margin-top:8px">إجمالي ${fmt(total)} ج.م على ${fmt(months)} شهر · ربح ${fmt(profit)} ج.م</div>
     </div>`;
   };
   $('#calcGo').addEventListener('click', go);
 }
-
 function renderHidden() {
   const l = hiddenList();
   const el = $('#hiddenList');
@@ -1483,7 +1502,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 69'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 70'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1551,7 +1570,7 @@ $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#c
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=69', { updateViaCache: 'none' }).then(reg => {
+    navigator.serviceWorker.register('./sw.js?v=70', { updateViaCache: 'none' }).then(reg => {
       try { reg.update(); } catch (e) {}
       setInterval(() => { try { reg.update(); } catch (e) {} }, 30 * 60 * 1000);
       document.addEventListener('visibilitychange', () => {
@@ -1560,14 +1579,7 @@ if ('serviceWorker' in navigator) {
     }).catch(() => {});
   });
   let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloaded) return;
-    reloaded = true;
-    const last = +(localStorage.getItem('aman_last_reload') || 0);
-    if (Date.now() - last < 180000) return;   // never reload twice within 3 minutes
-    localStorage.setItem('aman_last_reload', String(Date.now()));
-    location.reload();
-  });
+  // no forced reload: a new service worker takes over on the next open
 }
 
 /* deep links: #dues/range , #search/محمد */
