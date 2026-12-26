@@ -67,8 +67,23 @@ function showGate(err) {
   $('#gateErr').hidden = !err;
   setTimeout(() => $('#gateInput').focus(), 60);
 }
+function setBusy(on) {
+  const bar = $('#refreshBar');
+  if (bar) bar.hidden = !on;
+  if (on) { const c = $('#chipUpdated'); if (c) c.innerHTML = '<i></i><span>بيتم التحديث…</span>'; }
+}
+function chipState() {
+  const el = $('#chipUpdated');
+  if (!el || !DATA || !DATA.generated_at) return;
+  const ageMin = (Date.now() - new Date(DATA.generated_at).getTime()) / 60000;
+  const stale = ageMin > 60;
+  el.classList.toggle('stale', stale);
+  el.classList.toggle('fresh', !stale);
+  el.innerHTML = `<i></i><span>آخر تحديث ${relTime(DATA.generated_at)}${stale ? ' · قديمة' : ''}</span>`;
+}
 async function loadData(force) {
   const base = API.replace(/\/$/, '');
+  if (force) setBusy(true);
   if (KEY && !(await ensureToken())) { showGate(true); $('#chipUpdated').innerHTML = '<i style="background:#ff9a8a"></i><span>الرمز مش صالح</span>'; return false; }
   const url = base + '/data' + (KEY ? '?k=' + encodeURIComponent(KEY) : '');
   $('#btnRefresh').classList.add('spin');
@@ -88,7 +103,7 @@ async function loadData(force) {
     $('#chipUpdated').innerHTML = '<i style="background:#ff9a8a"></i><span>تعذّر تحميل البيانات</span>';
     toast('تعذّر تحميل البيانات');
     return false;
-  } finally { $('#btnRefresh').classList.remove('spin'); }
+  } finally { $('#btnRefresh').classList.remove('spin'); setBusy(false); const pt = $('#ptr'); if (pt) pt.classList.remove('on'); }
 }
 
 
@@ -216,7 +231,7 @@ function unhideInstallment(code, date) {
 function render() {
   if (!DATA) return;
   const t = DATA.totals || {};
-  $('#chipUpdated').innerHTML = `<i></i><span>آخر تحديث ${relTime(DATA.generated_at)}</span>`;
+  chipState();
   $('#chipDemo').hidden = DATA.source !== 'demo';
   $('#moreUpdated').textContent = new Date(DATA.generated_at).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
   if (DATA.branch) $('#branchName').textContent = DATA.branch;
@@ -847,9 +862,38 @@ $('#moreInstall').addEventListener('click', async () => {
 });
 
 /* service worker */
+/* pull to refresh */
+(function pullToRefresh() {
+  let startY = 0, pulling = false, dist = 0;
+  const ptr = () => $('#ptr');
+  window.addEventListener('touchstart', e => {
+    if (window.scrollY > 0 || e.touches.length !== 1) { pulling = false; return; }
+    startY = e.touches[0].clientY; pulling = true; dist = 0;
+  }, { passive: true });
+  window.addEventListener('touchmove', e => {
+    if (!pulling) return;
+    dist = e.touches[0].clientY - startY;
+    const p = ptr();
+    if (dist > 24 && window.scrollY === 0) { if (p) p.classList.add('on'); }
+  }, { passive: true });
+  window.addEventListener('touchend', () => {
+    if (!pulling) return;
+    pulling = false;
+    const p = ptr();
+    if (dist > 70) {
+      if (p) p.classList.add('on');
+      setBusy(true);
+      loadData(true).then(ok => {
+        if (p) p.classList.remove('on');
+        if (ok) toast('اتحدثت البيانات');
+      });
+    } else if (p) p.classList.remove('on');
+  });
+})();
+$('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=20').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=21').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
