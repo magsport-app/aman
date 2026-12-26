@@ -499,10 +499,52 @@ function readFileB64(file) {
     fr.readAsDataURL(file);
   });
 }
+function codePanelState() {
+  const cp = $('#codePanel');
+  if (!cp || cp.hidden) return null;
+  const pick = id => { const el = $(id); return el && el.files && el.files[0] ? el.files[0] : null; };
+  const val = id => { const el = $(id); return el ? (el.value || '').trim() : ''; };
+  const st = {
+    front: pick('#codeIdFront'), back: pick('#codeIdBack'),
+    phone: val('#codePhone'), gphone: val('#codeGuarPhone'), addr: val('#codeAddress')
+  };
+  const missing = [];
+  if (!st.front) missing.push('front');
+  if (!st.back) missing.push('back');
+  if (!/^01\d{9}$/.test(st.phone.replace(/\D/g, ''))) missing.push('phone');
+  if (!/^01\d{9}$/.test(st.gphone.replace(/\D/g, ''))) missing.push('gphone');
+  if (st.addr.length < 6) missing.push('addr');
+  st.missing = missing;
+  return st;
+}
+function paintCodePanel(st) {
+  const cp = $('#codePanel');
+  if (!cp || !st) return;
+  cp.querySelectorAll('[data-miss]').forEach(el => {
+    const k = el.dataset.miss;
+    const bad = st.missing.includes(k);
+    el.classList.toggle('ok', !bad);
+    const labels = { front: 'مطلوبة', back: 'مطلوبة', phone: 'مطلوب', gphone: 'مطلوب', addr: 'مطلوب' };
+    el.textContent = bad ? labels[k] : 'تمام';
+  });
+}
 async function sendRequest() {
   const box = $('#reqText'), msg = $('#reqMsg'), btn = $('#reqSend');
-  const text = (box.value || '').trim();
-  const files = [...(($('#reqFiles') || {}).files || [])];
+  const coding = codePanelState();
+  let text = (box.value || '').trim();
+  let files = [...(($('#reqFiles') || {}).files || [])];
+  if (coding) {
+    paintCodePanel(coding);
+    if (coding.missing.length) {
+      const names = { front: 'صورة البطاقة (وش)', back: 'صورة البطاقة (ضهر)', phone: 'رقم الموبايل', gphone: 'رقم موبايل الضامن', addr: 'العنوان التفصيلي' };
+      msg.style.color = 'var(--danger)';
+      msg.textContent = 'ناقص: ' + coding.missing.map(k => names[k]).join(' · ');
+      return;
+    }
+    const lines = ['تكويد عميل جديد', 'موبايل العميل: ' + coding.phone, 'موبايل الضامن: ' + coding.gphone, 'العنوان: ' + coding.addr];
+    text = (text ? text + '\n' : '') + lines.join('\n');
+    files = [coding.front, coding.back].concat(files);
+  }
   if (!text && !files.length) { msg.style.color = 'var(--danger)'; msg.textContent = 'اكتب طلبك الأول'; return; }
   btn.disabled = true; btn.textContent = 'بيتبعت…'; msg.textContent = '';
   try {
@@ -512,12 +554,14 @@ async function sendRequest() {
       attachments.push({ name: f.name, type: f.type || 'application/octet-stream', data: await readFileB64(f) });
     }
     if (!(await ensureToken())) throw new Error('no token');
-    const r = await fetch(REQ_URL() + '?k=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: ($('#reqKind') || {}).value || 'عام', text, attachments }) });
+    const r = await fetch(REQ_URL() + '?k=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: coding ? 'تكويد عميل' : (($('#reqKind') || {}).value || 'عام'), text, attachments }) });
     const j = await r.json();
     if (!r.ok || !j.ok) throw new Error(j.error || ('http ' + r.status));
     msg.style.color = 'var(--ok)';
     msg.textContent = 'تم الإرسال — إيلاف هترد عليك في الشات';
     box.value = ''; if ($('#reqFiles')) $('#reqFiles').value = ''; if ($('#reqFilesInfo')) $('#reqFilesInfo').textContent = '';
+    ['#codeIdFront', '#codeIdBack', '#codePhone', '#codeGuarPhone', '#codeAddress'].forEach(id => { const el = $(id); if (el) el.value = ''; });
+    const cp2 = $('#codePanel'); if (cp2) { cp2.hidden = true; cp2.querySelectorAll('[data-miss]').forEach(e => e.classList.remove('ok')); }
     loadRequests();
   } catch (e) {
     msg.style.color = 'var(--danger)';
@@ -995,7 +1039,10 @@ document.addEventListener('click', e => {
   if (rb) {
     const kind = rb.dataset.req;
     const t = $('#reqText');
-    if (t) { t.value = REQ_TEMPLATES[kind] || ''; t.focus(); }
+    if (t) { t.value = kind === 'تكويد عميل' ? '' : (REQ_TEMPLATES[kind] || ''); if (kind !== 'تكويد عميل') t.focus(); }
+    const cp = $('#codePanel');
+    if (cp) cp.hidden = kind !== 'تكويد عميل';
+    if (kind === 'تكويد عميل') { const f = $('#codeIdFront'); if (f) f.focus(); }
     const m = $('#reqMsg'); if (m) m.textContent = '';
     return;
   }
@@ -1009,7 +1056,7 @@ $('#reqFiles') && $('#reqFiles').addEventListener('change', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=26').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=27').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
