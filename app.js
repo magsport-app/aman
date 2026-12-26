@@ -127,7 +127,7 @@ function render() {
 
   renderDues();
   renderOfficers();
-  if (PENDING) { const p = PENDING; PENDING = null; if (p.kind === 'officer') openOfficer(p.v); else { go('search'); openClient(p.v); } }
+  if (PENDING) { const p = PENDING; PENDING = null; try { if (p.kind === 'officer') openOfficer(p.v); else { go('search'); openClient(p.v); } } catch (e) { toast('خطأ: ' + e.message); } }
   renderSearch($('#clientSearch').value || '');
 }
 
@@ -391,7 +391,11 @@ function applyHash() {
   const offParam = qs.get('off') || rest[0];
   if (s === 'off' && offParam) { PENDING = { kind: 'officer', v: offParam }; if (DATA) openOfficer(offParam); }
   const clParam = qs.get('client');
-  if (clParam) { PENDING = { kind: 'client', v: clParam }; if (DATA) { go('search'); openClient(clParam); } }
+  if (clParam) {
+    PENDING = { kind: 'client', v: clParam };
+    if (DATA) { go('search'); openClient(clParam); }
+    setTimeout(() => { try { go('search'); openClient(clParam); } catch (e) { toast('خطأ: ' + e.message); } }, 2500);
+  }
   if (s === 'dues' && rest[0]) setTab(rest[0]);
   if (s === 'search' && rest[0]) { $('#clientSearch').value = rest[0]; renderSearch(rest[0]); }
 }
