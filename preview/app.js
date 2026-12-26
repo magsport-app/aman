@@ -156,8 +156,7 @@ function ensureShell() {
   ensureScreen('req', `<button class="backlink" data-goto="home">‹ رجوع للرئيسية</button>
     <div style="display:flex;gap:8px;margin-bottom:10px">
       <button class="reqbtn primary" data-req="تكويد عميل">تكويد عميل</button>
-      <button class="reqbtn" data-req="دراسة ائتمانية">دراسة ائتمانية</button>
-      <button class="reqbtn" data-req="تقرير">تقرير</button>
+      <button class="reqbtn" data-req="رفع مرفقات">رفع مرفقات</button>
     </div>
     <div class="card" style="padding:12px">
       <textarea id="reqText" rows="4" style="width:100%;border:1px solid var(--line);border-radius:12px;padding:11px;font-family:inherit;font-size:13.5px"></textarea>
@@ -465,7 +464,7 @@ const REQ_URL = () => API.replace(/\/$/, '') + '/requests';
 const REQ_TEMPLATES = {
   'تكويد عميل': 'تكويد عميل جديد\nالاسم: \nالرقم القومي: \nالموبايل: \nالعنوان: \nالمهنة: \nالأخصائي المسؤول: ',
   'دراسة ائتمانية': 'دراسة ائتمانية\nاسم العميل: \nالكود (اختياري): \nمبلغ التمويل: \nالمدة: \nملاحظات: ',
-  'تقرير': 'مطلوب تقرير\nنوع التقرير: \nالفترة: \nملاحظات: '
+  'رفع مرفقات': 'مرفقات مطلوبة\nالموضوع: \nملاحظات: '
 };
 function renderReqList(items) {
   const el = $('#reqList');
@@ -990,7 +989,7 @@ $('#reqFiles') && $('#reqFiles').addEventListener('change', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=31').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=32').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
