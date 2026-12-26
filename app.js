@@ -77,6 +77,8 @@ async function loadData(force) {
     DATA = await r.json();
     localStorage.setItem('aman_cache', JSON.stringify(DATA));
     render();
+    syncNotes().then(ok => { if (ok) { safe(renderDues); safe(() => renderOfficerClients($('#ocSearch') ? $('#ocSearch').value : '')); } });
+    flushNotes();
     return true;
   } catch (e) {
     const c = localStorage.getItem('aman_cache');
@@ -134,6 +136,70 @@ function hiddenList() {
   try { const v = JSON.parse(localStorage.getItem('aman_hidden') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
 }
 const instKey = (code, date) => code + '|' + date;
+function notesList() { try { const v = JSON.parse(localStorage.getItem('aman_notes') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function getNote(code, date) { return notesList().find(x => instKey(x.code, x.date) === instKey(code, date)) || null; }
+function setNote(code, date, promise, text) {
+  if (!code || !date) return;
+  const l = notesList().filter(x => instKey(x.code, x.date) !== instKey(code, date));
+  if (promise || text) l.push({ code, date, promise: promise || '', note: text || '', at: new Date().toISOString() });
+  localStorage.setItem('aman_notes', JSON.stringify(l));
+}
+const notesUrl = () => API.replace(/\/$/, '') + '/notes';
+async function syncNotes() {
+  try {
+    if (!(await ensureToken())) return false;
+    const r = await fetch(notesUrl() + '?k=' + encodeURIComponent(KEY), { cache: 'no-store' });
+    if (!r.ok) return false;
+    const j = await r.json();
+    const map = new Map();
+    notesList().forEach(n => map.set(instKey(n.code, n.date), n));
+    (j.notes || []).forEach(n => {
+      const date = n.installment_date || (n.month ? n.month + '-01' : '');
+      if (!n.code || !date) return;
+      map.set(instKey(n.code, date), { code: n.code, date, promise: n.promise || '', note: n.note || '', month: n.month || date.slice(0, 7), updated_at: n.updated_at || '' });
+    });
+    localStorage.setItem('aman_notes', JSON.stringify([...map.values()]));
+    return true;
+  } catch (e) { return false; }
+}
+async function pushNote(p, queueOnFail) {
+  try {
+    if (!(await ensureToken())) throw new Error('no token');
+    const r = await fetch(notesUrl() + '?k=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) });
+    if (!r.ok) throw new Error('http ' + r.status);
+    return true;
+  } catch (e) {
+    if (queueOnFail !== false) {
+      const q = JSON.parse(localStorage.getItem('aman_notes_queue') || '[]');
+      q.push(p);
+      localStorage.setItem('aman_notes_queue', JSON.stringify(q));
+    }
+    return false;
+  }
+}
+async function flushNotes() {
+  const q = JSON.parse(localStorage.getItem('aman_notes_queue') || '[]');
+  if (!q.length) return 0;
+  const left = [];
+  for (const p of q) { const ok = await pushNote(p, false); if (!ok) left.push(p); }
+  localStorage.setItem('aman_notes_queue', JSON.stringify(left));
+  return q.length - left.length;
+}
+function noteBadge(n) {
+  if (!n || (!n.promise && !n.note)) return '';
+  const past = n.promise && n.promise < iso(new Date());
+  const bits = [];
+  if (n.promise) bits.push(`وعد: ${dmy(n.promise)}${past ? ' (فات)' : ''}`);
+  if (n.note) bits.push(n.note);
+  return `<div class="noteline" style="color:${past ? 'var(--danger)' : 'var(--ok)'}">${bits.join(' · ')}</div>`;
+}
+function clientMonthDate(code) {
+  const ov = (DATA.overdue || []).find(r => r.code === code);
+  if (ov) return ov.date;
+  const todayIso = iso(new Date()), ym = todayIso.slice(0, 7);
+  const du = (DATA.due || []).find(r => r.code === code && r.date && r.date.slice(0, 7) === ym && r.date >= todayIso);
+  return du ? du.date : '';
+}
 function hiddenKeys() { return new Set(hiddenList().map(x => instKey(x.code, x.date))); }
 function hideInstallment(code, name, date, amount) {
   if (!code || !date) return;
@@ -230,7 +296,7 @@ function rowHTML(r, late) {
     <div class="av">${initials(r.name)}</div>
     <div class="mid">
       <div class="nm">${r.name}</div>
-      <div class="mt"><span>${r.officer || ''}</span>${badge}</div>
+      <div class="mt"><span>${r.officer || ''}</span>${badge}</div>${noteBadge(getNote(r.code, r.date))}
     </div>
     <div class="end">
       <div class="amt num">${fmt(r.amount)} <small>ج.م</small></div>
@@ -329,7 +395,7 @@ function renderHidden() {
     return `<div class="row" style="cursor:default">
       <div class="av">${initials(nm || '؟')}</div>
       <div class="mid"><div class="nm">${nm}</div>
-        <div class="mt"><span>${x.amount ? fmt(x.amount) + ' ج.م' : ''}${x.date ? ' · ' + monthName(x.date) : ''}</span></div></div>
+        <div class="mt"><span>${x.amount ? fmt(x.amount) + ' ج.م' : ''}${x.date ? ' · ' + monthName(x.date) : ''}</span></div>${noteBadge(getNote(x.code, x.date))}</div>
       <button data-unhide="${x.code}" data-date="${x.date || ''}" style="font-size:11.5px;font-weight:800;color:var(--brand);background:var(--ok-soft);padding:8px 12px;border-radius:10px">رجّع</button>
     </div>`;
   }).join('') : emptyHTML('مفيش أقساط مخفية');
@@ -402,7 +468,7 @@ function renderOfficerClients(q) {
   $('#ocBody').innerHTML = list.length ? `<div class="rows">${list.map(c => `
     <div class="row" data-client="${c.code || c.name}" style="cursor:pointer">
       <div class="av">${initials(c.name)}</div>
-      <div class="mid"><div class="nm">${c.name}</div><div class="mt"><span class="num">${c.code || ''}</span></div></div>
+      <div class="mid"><div class="nm">${c.name}</div><div class="mt"><span class="num">${c.code || ''}</span></div>${(() => { const d = clientMonthDate(c.code); return d ? noteBadge(getNote(c.code, d)) : ''; })()}</div>
       <div class="end"><div class="amt num">${fmt(c.balance)} <small>ج.م</small></div></div>
     </div>`).join('')}</div>` : emptyHTML('مفيش عملاء');
 }
@@ -467,11 +533,24 @@ function openClient(key) {
       <button data-stmt="1" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#f0f4f1;color:var(--ink);font-weight:800;padding:11px;border-radius:12px">بيان الحالة</button>
       ${info.monthRows.length ? `<button data-hide="${c.code}" data-date="${info.monthRows[0].date}" data-amt="${info.monthRows[0].amount || 0}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--danger-soft);color:var(--danger);font-weight:800;padding:11px;border-radius:12px">إخفاء القسط</button>` : ''}
     </div>
+    ${info.monthRows.length ? (() => {
+      const d = info.monthRows[0].date;
+      const n = getNote(c.code, d) || {};
+      return `<div style="padding:12px;background:#fbfdf9;border:1px solid var(--line);border-radius:14px;margin-bottom:12px">
+        <div style="font-size:12px;font-weight:800;margin-bottom:8px">وعد العميل — قسط ${dmy(d)}</div>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+          <input type="date" id="promiseDate" value="${n.promise || ''}" style="flex:1;padding:9px;border-radius:10px;border:1px solid var(--line);font-family:inherit;font-size:13px">
+        </div>
+        <input id="noteText" placeholder="ملاحظة قصيرة (اختياري)" value="${(n.note || '').replace(/"/g, '&quot;')}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);margin-bottom:8px;font-family:inherit;font-size:13px">
+        <button data-savenote="1" style="width:100%;background:var(--brand);color:#fff;font-weight:800;padding:10px;border-radius:11px">حفظ الوعد</button>
+      </div>`;
+    })() : ''}
     <div id="stmtBox" hidden style="padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px"></div>
     <div style="font-weight:800;font-size:13px;margin:6px 0">الأقساط المستحقة</div>
     ${dueBlock}
     ${lateRows.length ? `<div style="font-weight:800;font-size:13px;margin:10px 0 4px;color:var(--danger)">متأخرات (${lateRows.length})</div>` + lateRows.map(r => line(r, true)).join('') : ''}`;
   $('#sheet').dataset.key = c.code || c.name;
+  $('#sheet').dataset.date = info.monthRows.length ? info.monthRows[0].date : '';
   $('#sheet').hidden = false;
 }
 
@@ -495,6 +574,11 @@ function showStatement() {
   rows.push(row('أقصى تأخير', info.lateRows.length ? info.maxDays + ' يوم' : d, info.lateRows.length ? 'var(--danger)' : ''));
   rows.push(row('الموبايل', info.phone || d));
   rows.push(row('الرقم القومي', c.nid || d));
+  if (info.monthRows.length) {
+    const n = getNote(c.code, info.monthRows[0].date) || {};
+    rows.push(row('وعد العميل', n.promise ? dmy(n.promise) : d, n.promise && n.promise < iso(new Date()) ? 'var(--danger)' : ''));
+    rows.push(row('ملاحظة', n.note || d));
+  }
   box.innerHTML = `<div style="font-weight:800;font-size:13px;margin-bottom:6px">بيان حالة — ${c.name || key}</div>`
     + rows.join('')
     + `<div style="font-size:11px;color:var(--muted);font-weight:600;margin-top:8px">${info.inInstallments ? 'ده اللي متاح من البيانات المسحوبة. بيان الحالة الكامل من البوابة (الضامن، جدول الأقساط، السداد) لسه مش متوصل.' : 'العميل ده مش في كشف الأقساط المسحوب، فمفيش قسط أو موبايل أو متأخرات متاحة ليه دلوقتي — الرصيد جاي من كشف المحافظ.'}</div>`;
@@ -513,7 +597,7 @@ function renderOfficerClients(q) {
   $('#ocBody').innerHTML = list.length ? `<div class="rows">${list.map(c => `
     <div class="row" data-client="${c.code || c.name}" style="cursor:pointer">
       <div class="av">${initials(c.name)}</div>
-      <div class="mid"><div class="nm">${c.name}</div><div class="mt"><span class="num">${c.code || ''}</span></div></div>
+      <div class="mid"><div class="nm">${c.name}</div><div class="mt"><span class="num">${c.code || ''}</span></div>${(() => { const d = clientMonthDate(c.code); return d ? noteBadge(getNote(c.code, d)) : ''; })()}</div>
       <div class="end"><div class="amt num">${fmt(c.balance)} <small>ج.م</small></div></div>
     </div>`).join('')}</div>` : emptyHTML('مفيش عملاء');
 }
@@ -578,11 +662,24 @@ function openClient(key) {
       <button data-stmt="1" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#f0f4f1;color:var(--ink);font-weight:800;padding:11px;border-radius:12px">بيان الحالة</button>
       ${info.monthRows.length ? `<button data-hide="${c.code}" data-date="${info.monthRows[0].date}" data-amt="${info.monthRows[0].amount || 0}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--danger-soft);color:var(--danger);font-weight:800;padding:11px;border-radius:12px">إخفاء القسط</button>` : ''}
     </div>
+    ${info.monthRows.length ? (() => {
+      const d = info.monthRows[0].date;
+      const n = getNote(c.code, d) || {};
+      return `<div style="padding:12px;background:#fbfdf9;border:1px solid var(--line);border-radius:14px;margin-bottom:12px">
+        <div style="font-size:12px;font-weight:800;margin-bottom:8px">وعد العميل — قسط ${dmy(d)}</div>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+          <input type="date" id="promiseDate" value="${n.promise || ''}" style="flex:1;padding:9px;border-radius:10px;border:1px solid var(--line);font-family:inherit;font-size:13px">
+        </div>
+        <input id="noteText" placeholder="ملاحظة قصيرة (اختياري)" value="${(n.note || '').replace(/"/g, '&quot;')}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);margin-bottom:8px;font-family:inherit;font-size:13px">
+        <button data-savenote="1" style="width:100%;background:var(--brand);color:#fff;font-weight:800;padding:10px;border-radius:11px">حفظ الوعد</button>
+      </div>`;
+    })() : ''}
     <div id="stmtBox" hidden style="padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px"></div>
     <div style="font-weight:800;font-size:13px;margin:6px 0">الأقساط المستحقة</div>
     ${dueBlock}
     ${lateRows.length ? `<div style="font-weight:800;font-size:13px;margin:10px 0 4px;color:var(--danger)">متأخرات (${lateRows.length})</div>` + lateRows.map(r => line(r, true)).join('') : ''}`;
   $('#sheet').dataset.key = c.code || c.name;
+  $('#sheet').dataset.date = info.monthRows.length ? info.monthRows[0].date : '';
   $('#sheet').hidden = false;
 }
 
@@ -661,6 +758,25 @@ $('#clientSearch').addEventListener('input', e => renderSearch(e.target.value));
 document.addEventListener('click', e => {
   const oc = e.target.closest('[data-officer]');
   if (oc) { openOfficer(oc.dataset.officer); return; }
+  const sv = e.target.closest('[data-savenote]');
+  if (sv) {
+    const code = $('#sheet').dataset.key, date = $('#sheet').dataset.date;
+    const pr = ($('#promiseDate') || {}).value || '';
+    const tx = ($('#noteText') || {}).value || '';
+    setNote(code, date, pr, tx.trim());
+    const info = clientInfo(code);
+    const row = info.monthRows[0] || {};
+    pushNote({
+      code, name: (info.c && info.c.name) || '', officer: (info.c && info.c.officer) || '',
+      amount: row.amount || 0, month: (row.date || date || '').slice(0, 7), installment_date: date,
+      promise: pr, note: tx.trim()
+    }).then(ok => { if (!ok) toast('اتحفظ على التليفون — هيتبعت للسيرفر أول ما الشبكة ترجع'); });
+    toast(pr || tx.trim() ? 'اتحفظ الوعد' : 'اتشال الوعد');
+    renderDues();
+    renderOfficerClients($('#ocSearch') ? $('#ocSearch').value : '');
+    openClient(code);
+    return;
+  }
   const st = e.target.closest('[data-stmt]');
   if (st) { showStatement(); return; }
   const hd = e.target.closest('[data-hide]');
@@ -704,8 +820,9 @@ $('#moreInstall').addEventListener('click', async () => {
 });
 
 /* service worker */
+window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=17').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=18').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
