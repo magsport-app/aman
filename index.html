@@ -47,7 +47,21 @@ header.app{
   color:#fff; padding:calc(14px + env(safe-area-inset-top)) 18px 16px;
   border-radius:0 0 22px 22px; box-shadow:0 6px 20px -12px rgba(11,93,75,.8);
 }
-.hrow{display:flex;align-items:center;gap:10px}
+.hmeta{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.chipnote{font-size:10.5px;opacity:.62;font-weight:700;letter-spacing:.1px;margin-inline-start:2px}
+.chip{cursor:pointer}
+.chip.stale{background:rgba(255,196,110,.18);border-color:rgba(255,196,110,.45);color:#ffe2b8}
+.chip.stale i{background:#ffc46e}
+.chip.fresh i{background:#7fe3b0}
+.refreshbar{position:fixed;top:0;left:0;right:0;height:3px;background:rgba(255,255,255,.12);z-index:90;overflow:hidden}
+.refreshbar i{display:block;height:100%;width:35%;background:linear-gradient(90deg,transparent,#7fe3b0,transparent);animation:slidebar 1.1s linear infinite}
+@keyframes slidebar{0%{transform:translateX(-120%)}100%{transform:translateX(320%)}}
+.ptr{display:flex;align-items:center;justify-content:center;height:0;overflow:hidden;transition:height .18s ease;color:var(--brand)}
+.ptr.on{height:46px}
+.ptrspin{width:22px;height:22px;border-radius:50%;border:2.5px solid rgba(11,93,75,.18);border-top-color:var(--brand-2);animation:spin .8s linear infinite;display:block}
+.hbox{animation:boxin .28s ease both}
+@keyframes boxin{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+
 .hlogo{height:38px;padding:0 9px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
 .hlogo img{height:30px;width:auto;display:block}
 .htitle{flex:1;min-width:0}
@@ -116,6 +130,7 @@ h2.sec .cnt{font-weight:600;color:var(--muted);font-size:12px}
 .row .amt{font-weight:800;font-size:13.5px}
 .row .amt small{font-size:10.5px;color:var(--muted);font-weight:700}
 .pill{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:#eef2ef;color:#4d6158}
+.noteline{font-size:11px;font-weight:800;margin-top:3px;line-height:1.3}
 .pill.due{background:#eaf3ff;color:#2f6f9e}
 .pill.late{background:var(--danger-soft);color:var(--danger)}
 .pill.ok{background:var(--ok-soft);color:var(--ok)}
@@ -204,12 +219,15 @@ nav.tabs button.on .dotnav{opacity:1}
     </button>
   </div>
   <div class="hmeta">
-    <span class="chip" id="chipUpdated"><i></i><span>جارٍ التحميل…</span></span>
+    <button class="chip" id="chipUpdated"><i></i><span>جارٍ التحميل…</span></button>
+    <div class="chipnote">اطلب من البشبيشي يحدّث</div>
     <span class="chip demo" id="chipDemo" hidden>نسخة تجريبية — بيانات للعرض</span>
   </div>
 </header>
 
 <main>
+  <div class="refreshbar" id="refreshBar" hidden><i></i></div>
+  <div class="ptr" id="ptr"><span class="ptrspin"></span></div>
   <!-- ============ HOME ============ -->
   <section class="screen on" id="s-home">
     <div class="hgrid" id="homeBoxes"></div>
