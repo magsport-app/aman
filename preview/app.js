@@ -119,7 +119,7 @@ async function refreshNow() {
     localStorage.setItem('aman_fetched_at', new Date().toISOString());
     safe(chipState);
     toast('اتحدثت البيانات');
-  } else if (!localStorage.getItem('aman_cache')) {
+  } else {
     chipError('فشل التحديث — جرّب تاني');
   }
   setBusy(false);
@@ -1090,7 +1090,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#chipUpdated').classList.contains('busy')) return; refreshNow(); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=51').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=52').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
