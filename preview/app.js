@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-26.31';
+const BUILD = '2026-12-26.32';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -90,7 +90,15 @@ function scopeFor(d, v) {
   const dt = due.filter(x => x.date === today);
   const sum = (a, k) => a.reduce((t, x) => t + (x[k] || 0), 0);
   const outAmount = clients.reduce((t, c) => t + (c.balance || 0), 0);
+  let insts = d.insts, instOffs = d.instOffs;
+  if (Array.isArray(d.insts) && Array.isArray(d.instOffs)) {
+    const idxKeep = d.instOffs.map((n, i) => officerMatch(n, v.n) ? i : -1).filter(i => i >= 0);
+    const keepSet = new Set(idxKeep);
+    insts = d.insts.filter(r => keepSet.has(r[4]));
+    instOffs = d.instOffs;
+  }
   return Object.assign({}, d, {
+    insts: insts, instOffs: instOffs,
     clients: clients, due: due, overdue: overdue, collected: collected, officers: officers,
     branch: (d.branch || 'الفرع') + ' · ' + shortName(v.n),
     viewer: { who: v.as, scope: v.n },
@@ -655,6 +663,16 @@ function inDuesRange(d) {
   if (DUES_TO && d > DUES_TO) return false;
   return true;
 }
+function allInsts() {
+  if (!DATA || !Array.isArray(DATA.insts)) return [];
+  const byCode = {};
+  (DATA.clients || []).forEach(c => { byCode[c.code] = c; });
+  const offs = DATA.instOffs || [];
+  return DATA.insts.map(r => {
+    const c = byCode[r[0]] || {};
+    return { code: r[0], name: c.name || r[0], phone: c.phone || '', officer: offs[r[4]] || c.officer || '', date: r[1], amount: r[2], days_late: r[3] };
+  });
+}
 function saveDuesRange() {
   try { localStorage.setItem('aman_dues_from', DUES_FROM); localStorage.setItem('aman_dues_to', DUES_TO); } catch (e) {}
 }
@@ -693,6 +711,35 @@ function renderDues() {
     sections = Object.keys(g).sort().map(k => ({ label: dayLabel(k), rows: g[k] }));
   } else {
     const hid = hiddenKeys(), pk = paidKeys();
+    if (duesRangeOn() && Array.isArray(DATA.insts) && DATA.insts.length) {
+      const rows = allInsts()
+        .filter(x => x.date && inDuesRange(x.date) && !hid.has(instKey(x.code, x.date)) && !pk.has(instKey(x.code, x.date)))
+        .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      const byDay = {};
+      rows.forEach(x => { (byDay[x.date] = byDay[x.date] || []).push(x); });
+      sections = Object.keys(byDay).sort().map(k => ({ label: dayLabel(k), rows: byDay[k] }));
+      const total = rows.reduce((t, x) => t + (x.amount || 0), 0);
+      summary = duesRangeCard() + `<div class="card" style="padding:11px 13px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+          <div><div style="font-size:11.5px;color:var(--muted);font-weight:800">أقساط الفترة المختارة</div>
+            <div class="num" style="font-weight:800;font-size:17px;margin-top:3px">${money(total)}</div></div>
+          <div class="num" style="font-weight:800;font-size:16px">${fmt(rows.length)} <small style="font-size:11px;color:var(--muted)">قسط</small></div>
+        </div>`;
+      if (q) sections = sections.map(sec => ({ label: sec.label, rows: sec.rows.filter(x => ((x.name || '') + ' ' + (x.officer || '') + ' ' + (x.phone || '')).includes(q)) })).filter(sec => sec.rows.length);
+      if (!sections.length) { $('#duesBody').innerHTML = summary + emptyHTML(q ? 'مفيش نتايج' : 'مفيش أقساط في الفترة دي'); return; }
+      let html = summary;
+      sections.forEach(sec => {
+        const rs = sec.rows;
+        const tot = rs.reduce((a, x) => a + (x.amount || 0), 0);
+        const byOff = {};
+        rs.forEach(x => { const o = x.officer || '—'; byOff[o] = (byOff[o] || 0) + (x.amount || 0); });
+        html += `<div class="daygrp"><div class="dayhead"><span class="d">${sec.label}</span><span class="t num">${rs.length} قسط · ${money(tot)}</span></div>
+          <div class="rows">${rs.map(r => rowHTML(r, true)).join('')}
+            <div class="offsum">${Object.entries(byOff).map(([o, v]) => `<span>&#x200F;${o} · <b class="num">${fmt(v)}</b></span>`).join('')}</div>
+          </div></div>`;
+      });
+      $('#duesBody').innerHTML = html;
+      return;
+    }
     const past = (DATA.overdue || []).filter(x => !hid.has(instKey(x.code, x.date)) && !pk.has(instKey(x.code, x.date)) && inDuesRange(x.date))
       .sort((x, y) => (x.date || '').localeCompare(y.date || ''));
     const upcoming = (DATA.due || [])
@@ -1847,7 +1894,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 88'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 89'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -2005,7 +2052,7 @@ $('#moreTestNotif') && $('#moreTestNotif').addEventListener('click', testNotif);
 $('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=88', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=89', { updateViaCache: 'none' }).catch(() => {});
   });
   let reloaded = false;
   // no forced reload: a new service worker takes over on the next open
