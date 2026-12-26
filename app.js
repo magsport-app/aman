@@ -378,8 +378,10 @@ function applyHash() {
   const rest = qs.get('q') ? [qs.get('q')] : rest0;
   const map = { home: 'home', dues: 'dues', off: 'off', search: 'search', more: 'more', offclients: 'offclients' };
   if (map[s]) go(map[s]);
-  if (s === 'off' && rest[0]) setTimeout(() => openOfficer(rest[0]), 400);
-  if (s === 'client' && rest[0]) setTimeout(() => { go('search'); openClient(rest[0]); }, 400);
+  const offParam = qs.get('off') || rest[0];
+  if (s === 'off' && offParam) setTimeout(() => openOfficer(offParam), 400);
+  const clParam = qs.get('client');
+  if (clParam) setTimeout(() => { go('search'); openClient(clParam); }, 400);
   if (s === 'dues' && rest[0]) setTab(rest[0]);
   if (s === 'search' && rest[0]) { $('#clientSearch').value = rest[0]; renderSearch(rest[0]); }
 }
