@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="build" content="2026-12-26.22">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
-<meta name="app-ver" content="78">
+<meta name="app-ver" content="79">
 <title>مساعد أمان</title>
 <meta name="theme-color" content="#0b5d4b">
 <meta name="description" content="مساعد العمل اليومي لفرع سيدى غازى — أقساط، تحصيل، متأخرات، محافظ، إنتاجية، بحث عن عميل.">
@@ -246,6 +246,14 @@ nav.tabs button.on .dotnav{opacity:1}
 .rep-tbl td{padding:6px 5px;border-bottom:1px solid var(--line);font-weight:700}
 .rep-tbl tr:last-child td{border-bottom:0}
 .rep-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11px;color:var(--muted);font-weight:800}
+.whoitem{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid #e3e9e4;border-radius:14px;padding:11px 12px;text-align:start;font-family:inherit;width:100%}
+.whoitem.on{border-color:#0b5d4b;background:#eef6f2;box-shadow:0 2px 8px rgba(11,93,75,.12)}
+.whoav{width:34px;height:34px;border-radius:11px;background:#e8efea;color:#0b5d4b;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;flex:0 0 auto}
+.whotx{display:flex;flex-direction:column;flex:1;min-width:0}
+.whotx b{font-size:13px;color:#12302a;font-weight:800}
+.whotx small{font-size:10.5px;color:#7d8b86;font-weight:700;margin-top:2px}
+.whock{color:#0b5d4b;font-weight:900;opacity:0}
+.whoitem.on .whock{opacity:1}
 </style>
 </head>
 <body>
@@ -437,9 +445,34 @@ nav.tabs button.on .dotnav{opacity:1}
         <span class="tx">المخفيين<small>عملاء أخفيتهم من المتأخرات — تقدر ترجّعهم</small></span>
         <span class="go">‹</span>
       </button>
+      <button class="item" id="moreWho">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></svg></span>
+        <span class="tx">الاسم اللي فاتح بيه<small id="whoState">—</small></span>
+        <span class="go">‹</span>
+      </button>
+      <button class="item" id="moreViewOff">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></svg></span>
+        <span class="tx">افتح محفظة أخصائي<small>تشوفها زي ما هو شايفها — من غير كود</small></span>
+        <span class="go">‹</span>
+      </button>
+      <button class="item" id="moreBranch">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 21h18"/><path d="M6 21V8l6-4 6 4v13"/></svg></span>
+        <span class="tx">رجوع لعرض الفرع<small>كل العملاء وكل المحافظ</small></span>
+        <span class="go">‹</span>
+      </button>
+      <button class="item" id="moreCodes">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+        <span class="tx">أكواد الأخصائيين<small>كود 4 أرقام لكل أخصائي — انت اللي بتوزعه</small></span>
+        <span class="go">‹</span>
+      </button>
+      <button class="item" id="moreLogout">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h9"/></svg></span>
+        <span class="tx">تسجيل خروج<small>يقفل الجلسة ويرجّع شاشة الاسم</small></span>
+        <span class="go">‹</span>
+      </button>
       <button class="item" id="moreAbout">
         <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5"/><path d="M12 8h.01"/></svg></span>
-        <span class="tx">عن التطبيق<small id="aboutVer">الإصدار 78</small></span>
+        <span class="tx">عن التطبيق<small id="aboutVer">الإصدار 79</small></span>
         <span class="go">‹</span>
       </button>
     </div>
@@ -503,6 +536,21 @@ nav.tabs button.on .dotnav{opacity:1}
   </div>
 </div>
 <div class="toast" id="toast"></div>
+<div id="whoGate" hidden style="position:fixed;inset:0;z-index:90;background:#f6f8f6;display:flex;flex-direction:column;padding:18px 16px calc(16px + env(safe-area-inset-bottom))">
+  <div style="text-align:center;margin:6px 0 14px">
+    <div style="width:46px;height:46px;border-radius:14px;background:linear-gradient(160deg,#0a5242,#0e6a55);margin:0 auto 10px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:18px">أ</div>
+    <div id="whoTitle" style="font-size:17px;font-weight:900;color:#12302a">مين اللي بيفتح التطبيق؟</div>
+    <div id="whoSub" style="font-size:12px;color:#6b7a75;font-weight:700;margin-top:4px">اسمك + الكود بتاعك. الكود بيفتح محفظتك انت بس.</div>
+  </div>
+  <div id="whoList" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:8px;padding-bottom:8px"></div>
+  <div id="whoCodeWrap" hidden style="margin:8px 0 2px">
+    <div id="whoCodeLab" style="font-size:12px;font-weight:800;color:#12302a;margin-bottom:6px;text-align:center">الكود</div>
+    <input id="whoCode" inputmode="numeric" maxlength="4" autocomplete="one-time-code" placeholder="••••" style="width:100%;padding:12px;border:1.5px solid #dfe7e2;border-radius:14px;font-family:inherit;font-size:22px;font-weight:900;text-align:center;letter-spacing:12px;background:#fff">
+    <div id="whoErr" hidden style="color:#b3261e;font-size:11.5px;font-weight:800;margin-top:6px;text-align:center"></div>
+  </div>
+  <button id="whoGo" disabled style="margin-top:8px;width:100%;background:#0b5d4b;color:#fff;font-weight:900;padding:14px;border-radius:14px;font-size:15px;font-family:inherit;opacity:.55">دخول</button>
+  <div style="text-align:center;font-size:11px;color:#8a9a95;font-weight:700;margin-top:8px">التليفون بيفتكرك — مش هيسألك تاني · «تسجيل خروج» في «المزيد»</div>
+</div>
 <div id="gate" hidden style="position:fixed;inset:0;z-index:80;background:linear-gradient(160deg,#0a5242,#0e6a55);display:flex;align-items:center;justify-content:center;padding:24px">
   <div style="background:#fff;border-radius:20px;padding:22px 18px;max-width:360px;width:100%;text-align:center">
     <div style="font-weight:800;font-size:17px;margin-bottom:6px">رمز الدخول</div>
@@ -513,6 +561,6 @@ nav.tabs button.on .dotnav{opacity:1}
   </div>
 </div>
 
-<script src="./app.js?v=78"></script>
+<script src="./app.js?v=79"></script>
 </body>
 </html>
