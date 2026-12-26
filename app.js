@@ -308,6 +308,11 @@ window.addEventListener('hashchange', applyHash);
 
 /* boot */
 (function boot() {
+  if (location.hash.startsWith('#k=')) {
+    const k = decodeURIComponent(location.hash.slice(3));
+    if (k) { KEY = k; localStorage.setItem('aman_key', k); }
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   const c = localStorage.getItem('aman_cache');
   if (c) { try { DATA = JSON.parse(c); render(); } catch (e) {} }
   applyHash();
