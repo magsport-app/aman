@@ -95,9 +95,12 @@ function render() {
   k += `<div class="kpi k-late"><div class="lab"><span class="dot"></span>متأخرات</div>
       <div class="val num danger">${fmt(t.overdue?.count ?? 0)} <small>قسط</small></div>
       <div class="sub num">${money(t.overdue?.amount ?? 0)}</div></div>`;
-  if (t.outstanding) k += `<div class="kpi k-out"><div class="lab"><span class="dot"></span>رصيد المحافظ</div>
+  if (t.outstanding) k += `<div class="kpi k-out" data-goto="off" style="cursor:pointer">
+      <div class="lab"><span class="dot"></span>رصيد المحافظ</div>
       <div class="val num">${fmt(t.outstanding.amount)}</div>
-      <div class="sub">${fmt(t.outstanding.clients)} عميل</div></div>`;
+      <div class="sub">${fmt(t.outstanding.clients)} عميل</div>
+      <div style="margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:800;color:var(--brand)">
+        <span>محافظ الأخصائيين</span><span style="color:#a8b8b0;font-size:15px;line-height:1">‹</span></div></div>`;
   $('#homeKpis').innerHTML = k;
 
   /* home today */
