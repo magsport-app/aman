@@ -156,8 +156,7 @@ function ensureShell() {
   ensureScreen('req', `<button class="backlink" data-goto="home">‹ رجوع للرئيسية</button>
     <div style="display:flex;gap:8px;margin-bottom:10px">
       <button class="reqbtn primary" data-req="تكويد عميل">تكويد عميل</button>
-      <button class="reqbtn" data-req="دراسة ائتمانية">دراسة ائتمانية</button>
-      <button class="reqbtn" data-req="تقرير">تقرير</button>
+      <button class="reqbtn" data-req="رفع مرفقات">رفع مرفقات</button>
     </div>
     <div class="card" style="padding:12px">
       <textarea id="reqText" rows="4" style="width:100%;border:1px solid var(--line);border-radius:12px;padding:11px;font-family:inherit;font-size:13.5px"></textarea>
@@ -465,7 +464,7 @@ const REQ_URL = () => API.replace(/\/$/, '') + '/requests';
 const REQ_TEMPLATES = {
   'تكويد عميل': 'تكويد عميل جديد\nالاسم: \nالرقم القومي: \nالموبايل: \nالعنوان: \nالمهنة: \nالأخصائي المسؤول: ',
   'دراسة ائتمانية': 'دراسة ائتمانية\nاسم العميل: \nالكود (اختياري): \nمبلغ التمويل: \nالمدة: \nملاحظات: ',
-  'تقرير': 'مطلوب تقرير\nنوع التقرير: \nالفترة: \nملاحظات: '
+  'رفع مرفقات': 'مرفقات مطلوبة\nالموضوع: \nملاحظات: '
 };
 function renderReqList(items) {
   const el = $('#reqList');
@@ -504,13 +503,12 @@ function codePanelState() {
   const val = id => { const el = $(id); return el ? (el.value || '').trim() : ''; };
   const st = {
     front: pick('#codeIdFront'), back: pick('#codeIdBack'),
-    phone: val('#codePhone'), gphone: val('#codeGuarPhone'), addr: val('#codeAddress')
+    phone: val('#codePhone'), addr: val('#codeAddress')
   };
   const missing = [];
   if (!st.front) missing.push('front');
   if (!st.back) missing.push('back');
   if (!/^01\d{9}$/.test(st.phone.replace(/\D/g, ''))) missing.push('phone');
-  if (!/^01\d{9}$/.test(st.gphone.replace(/\D/g, ''))) missing.push('gphone');
   if (st.addr.length < 6) missing.push('addr');
   st.missing = missing;
   return st;
@@ -522,7 +520,7 @@ function paintCodePanel(st) {
     const k = el.dataset.miss;
     const bad = st.missing.includes(k);
     el.classList.toggle('ok', !bad);
-    const labels = { front: 'مطلوبة', back: 'مطلوبة', phone: 'مطلوب', gphone: 'مطلوب', addr: 'مطلوب' };
+    const labels = { front: 'مطلوبة', back: 'مطلوبة', phone: 'مطلوب', addr: 'مطلوب' };
     el.textContent = bad ? labels[k] : 'تمام';
   });
 }
@@ -534,12 +532,12 @@ async function sendRequest() {
   if (coding) {
     paintCodePanel(coding);
     if (coding.missing.length) {
-      const names = { front: 'صورة البطاقة (وش)', back: 'صورة البطاقة (ضهر)', phone: 'رقم الموبايل', gphone: 'رقم موبايل الضامن', addr: 'العنوان التفصيلي' };
+      const names = { front: 'صورة البطاقة (وش)', back: 'صورة البطاقة (ضهر)', phone: 'رقم الموبايل', addr: 'العنوان التفصيلي' };
       msg.style.color = 'var(--danger)';
       msg.textContent = 'ناقص: ' + coding.missing.map(k => names[k]).join(' · ');
       return;
     }
-    const lines = ['تكويد عميل جديد', 'موبايل العميل: ' + coding.phone, 'موبايل الضامن: ' + coding.gphone, 'العنوان: ' + coding.addr];
+    const lines = ['تكويد عميل جديد', 'موبايل العميل: ' + coding.phone, 'العنوان: ' + coding.addr];
     text = (text ? text + '\n' : '') + lines.join('\n');
     files = [coding.front, coding.back].concat(files);
   }
@@ -558,7 +556,7 @@ async function sendRequest() {
     msg.style.color = 'var(--ok)';
     msg.textContent = 'تم الإرسال — إيلاف هترد عليك في الشات';
     box.value = ''; if ($('#reqFiles')) $('#reqFiles').value = ''; if ($('#reqFilesInfo')) $('#reqFilesInfo').textContent = '';
-    ['#codeIdFront', '#codeIdBack', '#codePhone', '#codeGuarPhone', '#codeAddress'].forEach(id => { const el = $(id); if (el) el.value = ''; });
+    ['#codeIdFront', '#codeIdBack', '#codePhone', '#codeAddress'].forEach(id => { const el = $(id); if (el) el.value = ''; });
     const cp2 = $('#codePanel'); if (cp2) { cp2.hidden = true; cp2.querySelectorAll('[data-miss]').forEach(e => e.classList.remove('ok')); }
     loadRequests();
   } catch (e) {
@@ -991,7 +989,7 @@ $('#reqFiles') && $('#reqFiles').addEventListener('change', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=30').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=32').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
