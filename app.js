@@ -85,16 +85,45 @@ function showGate(err) {
 function setBusy(on) {
   const bar = $('#refreshBar');
   if (bar) bar.hidden = !on;
-  if (on) { const c = $('#chipUpdated'); if (c) c.innerHTML = '<i></i><span>بيتم التحديث…</span><svg class="chiprf spinrf" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>'; }
+  if (!on) { const c0 = $('#chipUpdated'); if (c0) c0.classList.remove('busy'); }
+  if (on) { const c = $('#chipUpdated'); if (c) c.classList.add('busy'); if (c) c.innerHTML = '<i></i><span>بيتم التحديث…</span><svg class="chiprf spinrf" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>'; }
+}
+function lastFetchAt() {
+  const v = localStorage.getItem('aman_fetched_at') || '';
+  return v || (DATA && DATA.generated_at) || '';
 }
 function chipState() {
   const el = $('#chipUpdated');
-  if (!el || !DATA || !DATA.generated_at) return;
-  const ageMin = (Date.now() - new Date(DATA.generated_at).getTime()) / 60000;
+  if (!el) return;
+  const when = lastFetchAt();
+  if (!when) return;
+  const ageMin = (Date.now() - new Date(when).getTime()) / 60000;
   const stale = ageMin > 60;
+  el.classList.remove('err');
   el.classList.toggle('stale', stale);
   el.classList.toggle('fresh', !stale);
-  el.innerHTML = `<i></i><span>آخر تحديث ${relTime(DATA.generated_at)}${stale ? ' · قديمة' : ''}</span><svg class="chiprf" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>`;
+  el.innerHTML = `<i></i><span>آخر تحديث ${relTime(when)}${stale ? ' · قديمة' : ''}</span><svg class="chiprf" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>`;
+}
+function chipError(txt) {
+  const el = $('#chipUpdated');
+  if (!el) return;
+  el.classList.remove('fresh', 'stale');
+  el.classList.add('err');
+  el.innerHTML = `<i style="background:#ff9a8a"></i><span>${txt || 'فشل التحديث — جرّب تاني'}</span><svg class="chiprf" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>`;
+  setTimeout(() => { safe(chipState); }, 4000);
+}
+async function refreshNow() {
+  setBusy(true);
+  const ok = await loadData(true);
+  if (ok) {
+    localStorage.setItem('aman_fetched_at', new Date().toISOString());
+    safe(chipState);
+    toast('اتحدثت البيانات');
+  } else {
+    chipError('فشل التحديث — جرّب تاني');
+  }
+  setBusy(false);
+  return ok;
 }
 async function loadData(force) {
   const base = API.replace(/\/$/, '');
@@ -108,6 +137,7 @@ async function loadData(force) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     DATA = await r.json();
     localStorage.setItem('aman_cache', JSON.stringify(DATA));
+    localStorage.setItem('aman_fetched_at', new Date().toISOString());
     render();
     syncNotes().then(ok => { if (ok) { safe(renderDues); safe(() => renderOfficerClients($('#ocSearch') ? $('#ocSearch').value : '')); } });
     flushNotes();
@@ -1057,10 +1087,10 @@ document.addEventListener('click', e => {
   if (pf) { e.preventDefault(); const t = document.getElementById(pf.dataset.for); if (t) { t.value = ''; t.click(); } }
 });
 ['#codeIdFront', '#codeIdBack'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', paintFileChips); });
-$('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
+$('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#chipUpdated').classList.contains('busy')) return; refreshNow(); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=50').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=53').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
