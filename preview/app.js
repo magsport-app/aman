@@ -365,7 +365,16 @@ function render() {
     </button>` + hbHtml;
   }
   hbHtml = offlineStrip() + hbHtml;
-  ensureHome().innerHTML = hbHtml;
+  const homeEl = ensureHome();
+  let body = homeEl.querySelector('#homeBody');
+  if (!body) { homeEl.innerHTML = '<div id="homeBody"></div>'; body = homeEl.querySelector('#homeBody'); }
+  const keepQ = ($('#homeSearchInput') || {}).value || '';
+  body.innerHTML = `<div class="searchbox" style="margin-bottom:12px">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="homeSearchInput" placeholder="ابحث باسم العميل أو الكود أو الموبايل" autocomplete="off" inputmode="search" value="${keepQ.replace(/"/g, '&quot;')}">
+    </div>
+    <div id="homeResults"></div>` + hbHtml;
+  safe(() => { if (keepQ) homeSearch(keepQ); });
 
   safe(renderDues);
   safe(renderHidden);
@@ -1032,6 +1041,27 @@ function renderCalc() {
   };
   $('#calcGo').addEventListener('click', go);
 }
+function homeSearch(q) {
+  const box = $('#homeResults');
+  if (!box) return;
+  const v = (q || '').trim();
+  if (!v) { box.innerHTML = ''; return; }
+  const nv = norm(v);
+  const list = (DATA.clients || []).filter(c =>
+    norm(c.name).includes(nv) || (c.code || '').includes(v) || (c.phone || '').includes(v)
+  ).slice(0, 20);
+  box.innerHTML = list.length ? `<div class="rows" style="margin-bottom:12px">${list.map(c => `
+    <div class="row" data-client="${c.code || c.name}" style="cursor:pointer">
+      <div class="av">${initials(c.name)}</div>
+      <div class="mid"><div class="nm">${c.name}</div>
+        <div class="mt"><span class="num">${c.code || ''}</span>${c.officer ? ' · ' + c.officer.split('(')[0] : ''}</div></div>
+      <div class="end"><div class="amt num">${fmt(c.balance)} <small>ج.م</small></div></div>
+    </div>`).join('')}</div>` : emptyHTML('مفيش نتايج');
+}
+document.addEventListener('input', e => {
+  if (e.target && e.target.id === 'homeSearchInput') safe(() => homeSearch(e.target.value));
+});
+
 function renderHidden() {
   const l = hiddenList();
   const el = $('#hiddenList');
@@ -1502,7 +1532,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 71'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 72'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1570,7 +1600,7 @@ $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#c
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=71', { updateViaCache: 'none' }).then(reg => {
+    navigator.serviceWorker.register('./sw.js?v=72', { updateViaCache: 'none' }).then(reg => {
       try { reg.update(); } catch (e) {}
       setInterval(() => { try { reg.update(); } catch (e) {} }, 30 * 60 * 1000);
       document.addEventListener('visibilitychange', () => {
