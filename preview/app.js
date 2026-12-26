@@ -803,66 +803,6 @@ function clientInfo(key) {
   };
 }
 
-function openClient(key) {
-  const info = clientInfo(key);
-  const c = info.c;
-  if (!c || (!c.code && !c.name)) return;
-  const { dueRows, lateRows, phone, instAmount, nextDate } = info;
-  const cell = (k, v) => `<div><div style="font-size:11px;color:var(--muted);font-weight:700">${k}</div><div class="num" style="font-weight:800;font-size:15px">${v}</div></div>`;
-  const line = (r, late) => `<div class="row" style="padding:9px 0">
-      <div class="mid"><div class="nm" style="font-size:12.5px">${dayLabel(r.date)}</div>
-      <div class="mt">${late ? `<span class="pill late">${r.days_late} يوم</span>` : '<span class="pill">مستحق</span>'}</div></div>
-      <div class="end"><div class="amt num">${fmt(r.amount)} <small>ج.م</small></div></div></div>`;
-
-  const dash = '<span style="color:var(--muted)">—</span>';
-  const cells = [];
-  cells.push(cell('الرصيد المتبقي', c.balance != null ? fmt(c.balance) + ' ج.م' : dash));
-  cells.push(cell('قيمة القسط', instAmount != null ? fmt(instAmount) + ' ج.م' : dash));
-  cells.push(cell('القسط القادم', nextDate ? dayLabel(nextDate) : dash));
-  cells.push(cell('الموبايل', phone || dash));
-  if (c.nid) cells.push(`<div style="grid-column:1/-1"><div style="font-size:11px;color:var(--muted);font-weight:700">الرقم القومي</div><div class="num" style="font-weight:800;font-size:13px">${c.nid}</div></div>`);
-
-  let dueBlock;
-  if (dueRows.length) dueBlock = dueRows.map(r => line(r, false)).join('');
-  else if (lateRows.length) dueBlock = '<div style="font-size:12px;color:var(--muted);font-weight:600;padding:6px 0">مفيش أقساط مستحقة في الفترة الجارية — عنده متأخرات تحت.</div>';
-  else if (info.inInstallments) dueBlock = '<div style="font-size:12px;color:var(--muted);font-weight:600;padding:6px 0">مفيش أقساط مستحقة في الفترة الجارية.</div>';
-  else dueBlock = '<div style="font-size:12px;color:var(--muted);font-weight:600;padding:6px 0">بيانات الأقساط للعميل ده مش متاحة — العميل مش في كشف الأقساط المسحوب.</div>';
-
-  $('#sheetBody').innerHTML = `
-    <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:12px">
-      <div style="flex:1"><div style="font-weight:800;font-size:16px">${c.name || key}</div>
-      <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-top:2px">${c.officer || ''}${c.code ? ' · كود ' + c.code : ''}</div></div>
-      <button onclick="closeSheet()" style="font-size:12px;font-weight:800;color:var(--muted)">إغلاق</button>
-    </div>
-    ${cells.length ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px">${cells.join('')}</div>` : ''}
-    ${phone ? `<div style="display:flex;gap:8px;margin-bottom:12px">
-      <a href="tel:${phone}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--ok-soft);color:var(--ok);font-weight:800;padding:11px;border-radius:12px">اتصال</a>
-      <a href="${wa(phone)}" target="_blank" rel="noopener" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#e7f6ec;color:#1f9d55;font-weight:800;padding:11px;border-radius:12px"><span style="width:17px;height:17px;display:inline-block">${WA_ICON}</span>واتساب</a></div>` : ''}
-    <div style="display:flex;gap:8px;margin-bottom:12px">
-      <button data-stmt="1" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#f0f4f1;color:var(--ink);font-weight:800;padding:11px;border-radius:12px">بيان الحالة</button>
-      ${info.monthRows.length ? `<button data-hide="${c.code}" data-date="${info.monthRows[0].date}" data-amt="${info.monthRows[0].amount || 0}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--danger-soft);color:var(--danger);font-weight:800;padding:11px;border-radius:12px">إخفاء القسط</button>` : ''}
-    </div>
-    ${info.monthRows.length ? (() => {
-      const d = info.monthRows[0].date;
-      const n = getNote(c.code, d) || {};
-      return `<div style="padding:12px;background:#fbfdf9;border:1px solid var(--line);border-radius:14px;margin-bottom:12px">
-        <div style="font-size:12px;font-weight:800;margin-bottom:8px">وعد العميل — قسط ${dmy(d)}</div>
-        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
-          <input type="date" id="promiseDate" value="${n.promise || ''}" style="flex:1;padding:9px;border-radius:10px;border:1px solid var(--line);font-family:inherit;font-size:13px">
-        </div>
-        <input id="noteText" placeholder="ملاحظة قصيرة (اختياري)" value="${(n.note || '').replace(/"/g, '&quot;')}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);margin-bottom:8px;font-family:inherit;font-size:13px">
-        <button data-savenote="1" style="width:100%;background:var(--brand);color:#fff;font-weight:800;padding:10px;border-radius:11px">حفظ الوعد</button>
-      </div>`;
-    })() : ''}
-    <div id="stmtBox" hidden style="padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px"></div>
-    <div style="font-weight:800;font-size:13px;margin:6px 0">الأقساط المستحقة</div>
-    ${dueBlock}
-    ${lateRows.length ? `<div style="font-weight:800;font-size:13px;margin:10px 0 4px;color:var(--danger)">متأخرات (${lateRows.length})</div>` + lateRows.map(r => line(r, true)).join('') : ''}`;
-  $('#sheet').dataset.key = c.code || c.name;
-  $('#sheet').dataset.date = info.monthRows.length ? info.monthRows[0].date : '';
-  $('#sheet').hidden = false;
-}
-
 function showStatement() {
   const box = $('#stmtBox');
   if (!box) return;
@@ -1051,7 +991,7 @@ $('#reqFiles') && $('#reqFiles').addEventListener('change', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=29').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=30').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
