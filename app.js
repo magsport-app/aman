@@ -1483,7 +1483,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 68'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 69'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1551,7 +1551,7 @@ $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#c
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=68', { updateViaCache: 'none' }).then(reg => {
+    navigator.serviceWorker.register('./sw.js?v=69', { updateViaCache: 'none' }).then(reg => {
       try { reg.update(); } catch (e) {}
       setInterval(() => { try { reg.update(); } catch (e) {} }, 30 * 60 * 1000);
       document.addEventListener('visibilitychange', () => {
@@ -1560,7 +1560,14 @@ if ('serviceWorker' in navigator) {
     }).catch(() => {});
   });
   let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloaded) return;
+    reloaded = true;
+    const last = +(localStorage.getItem('aman_last_reload') || 0);
+    if (Date.now() - last < 180000) return;   // never reload twice within 3 minutes
+    localStorage.setItem('aman_last_reload', String(Date.now()));
+    location.reload();
+  });
 }
 
 /* deep links: #dues/range , #search/محمد */
