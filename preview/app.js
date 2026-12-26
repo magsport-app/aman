@@ -165,8 +165,9 @@ function ensureShell() {
 
 
 /* ---------- locally hidden clients (display only, phone-side) ---------- */
+try { localStorage.removeItem('aman_hidden'); } catch (e) {}
 function hiddenList() {
-  try { const v = JSON.parse(localStorage.getItem('aman_hidden') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+  try { const v = JSON.parse(localStorage.getItem('aman_hidden_v2') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
 }
 const instKey = (code, date) => code + '|' + date;
 function notesList() { try { const v = JSON.parse(localStorage.getItem('aman_notes') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
@@ -236,10 +237,10 @@ function hideInstallment(code, name, date, amount) {
   if (!code || !date) return;
   const l = hiddenList().filter(x => instKey(x.code, x.date) !== instKey(code, date));
   l.push({ code, name: name || '', date, amount: amount || 0, at: new Date().toISOString() });
-  localStorage.setItem('aman_hidden', JSON.stringify(l));
+  localStorage.setItem('aman_hidden_v2', JSON.stringify(l));
 }
 function unhideInstallment(code, date) {
-  localStorage.setItem('aman_hidden', JSON.stringify(hiddenList().filter(x => instKey(x.code, x.date) !== instKey(code, date))));
+  localStorage.setItem('aman_hidden_v2', JSON.stringify(hiddenList().filter(x => instKey(x.code, x.date) !== instKey(code, date))));
 }
 
 function render() {
@@ -1050,7 +1051,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=39').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=40').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
