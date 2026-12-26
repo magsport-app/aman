@@ -49,7 +49,7 @@ header.app{
   border-radius:0 0 22px 22px; box-shadow:0 6px 20px -12px rgba(11,93,75,.8);
 }
 .hrow{display:flex;align-items:center;gap:10px;justify-content:space-between}
-.hmeta{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.hmeta{display:flex;flex-direction:column;align-items:center;gap:5px}
 .chipnote{font-size:10.5px;opacity:.62;font-weight:700;letter-spacing:.1px;margin-inline-start:2px}
 .chip{cursor:pointer}
 .chip.stale{background:rgba(255,196,110,.18);border-color:rgba(255,196,110,.45);color:#ffe2b8}
@@ -66,7 +66,7 @@ header.app{
 
 .hlogo{height:40px;padding:0 12px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;flex:1;min-width:0}
 .hlogo img{height:30px;width:auto;display:block}
-.htitle{margin-top:10px;text-align:right}
+.htitle{margin-top:10px;text-align:center}
 .htitle b{display:block;font-size:17px;font-weight:800;letter-spacing:.2px}
 .htitle span{display:block;font-size:11.5px;opacity:.72;font-weight:600;margin-top:1px}
 .hbtn{width:36px;height:36px;border-radius:11px;background:rgba(255,255,255,.12);display:grid;place-items:center;border:1px solid rgba(255,255,255,.16)}
@@ -99,6 +99,20 @@ h2.sec .cnt{font-weight:600;color:var(--muted);font-size:12px}
 .hb-sub{font-size:11px;color:var(--muted);font-weight:600;margin-top:3px;line-height:1.35}
 .hb-go{margin-top:auto;padding-top:9px;font-size:11.5px;font-weight:800;color:var(--brand);display:flex;align-items:center;justify-content:space-between}
 .hb-go i{font-style:normal;color:#a8b8b0;font-size:15px;line-height:1}
+.reqrow{display:flex;gap:9px;align-items:flex-start;margin-bottom:10px}
+.reqnum{flex:0 0 auto;width:20px;height:20px;border-radius:7px;background:var(--brand-ink);color:var(--brand);font-size:11px;font-weight:800;display:grid;place-items:center;margin-top:2px}
+.reqfield{flex:1;min-width:0}
+.reqfield label{display:block;font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:4px}
+.reqfield input[type=text],.reqfield input[type=tel]{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-family:inherit;font-size:13px;background:#fbfdfb}
+.reqfield input[type=file]{width:100%;font-size:11px;font-weight:700;color:var(--muted)}
+.reqmiss{display:inline-block;font-size:10.5px;font-weight:800;color:var(--danger);margin-top:3px}
+.reqmiss.ok{color:var(--ok)}
+.reqbtn{flex:1;background:#f0f4f1;color:var(--ink);font-weight:800;font-size:12.5px;padding:11px 8px;border-radius:12px;border:1px solid var(--line)}
+.reqbtn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+.reqitem{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin-bottom:8px}
+.reqitem .k{font-size:11px;font-weight:800;color:var(--brand)}
+.reqitem .t{font-size:13px;font-weight:700;margin-top:3px;line-height:1.45}
+.reqitem .m{font-size:11px;color:var(--muted);font-weight:700;margin-top:5px}
 .backlink{display:flex;align-items:center;gap:6px;font-weight:800;font-size:13px;color:var(--brand);margin-bottom:10px}
 .kpi{padding:13px 14px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);position:relative;overflow:hidden}
 .kpi.wide{grid-column:1/-1}
@@ -209,9 +223,6 @@ nav.tabs button.on .dotnav{opacity:1}
 
 <header class="app">
   <div class="hrow">
-    <button class="hbtn" id="btnRefresh" aria-label="تحديث">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3.5-7.1"/><path d="M21 3v6h-6"/></svg>
-    </button>
     <div class="hlogo">
       <img src="./icons/header-logo.png" alt="أمان">
     </div>
@@ -298,6 +309,38 @@ nav.tabs button.on .dotnav{opacity:1}
       <input id="ocSearch" placeholder="فلتر باسم العميل" autocomplete="off">
     </div>
     <div id="ocBody"></div>
+  </section>
+
+  <!-- ============ REQUESTS ============ -->
+  <section class="screen" id="s-req">
+    <button class="backlink" data-goto="home">‹ رجوع للرئيسية</button>
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+      <button class="reqbtn primary" data-req="تكويد عميل">تكويد عميل</button>
+      <button class="reqbtn" data-req="دراسة ائتمانية">دراسة ائتمانية</button>
+      <button class="reqbtn" data-req="تقرير">تقرير</button>
+    </div>
+    <div class="card" id="codePanel" hidden style="padding:12px;margin-bottom:10px">
+      <div style="font-weight:800;font-size:13px;margin-bottom:9px">تكويد عميل — البيانات المطلوبة</div>
+      <div class="reqrow"><span class="reqnum">1</span><div class="reqfield"><label>صورة البطاقة — وش</label><input id="codeIdFront" type="file" accept="image/*" capture="environment"><small class="reqmiss" data-miss="front">مطلوبة</small></div></div>
+      <div class="reqrow"><span class="reqnum">2</span><div class="reqfield"><label>صورة البطاقة — ضهر</label><input id="codeIdBack" type="file" accept="image/*" capture="environment"><small class="reqmiss" data-miss="back">مطلوبة</small></div></div>
+      <div class="reqrow"><span class="reqnum">3</span><div class="reqfield"><label>رقم الموبايل</label><input id="codePhone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx"><small class="reqmiss" data-miss="phone">مطلوب</small></div></div>
+      <div class="reqrow"><span class="reqnum">4</span><div class="reqfield"><label>رقم موبايل الضامن</label><input id="codeGuarPhone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx"><small class="reqmiss" data-miss="gphone">مطلوب</small></div></div>
+      <div class="reqrow"><span class="reqnum">5</span><div class="reqfield"><label>العنوان التفصيلي</label><input id="codeAddress" type="text" placeholder="القرية / الشارع / علامة مميزة"><small class="reqmiss" data-miss="addr">مطلوب</small></div></div>
+    </div>
+    <div class="card" style="padding:12px">
+      <textarea id="reqText" rows="4" placeholder="اكتب طلبك هنا… (أو اختار نوع الطلب فوق والنص هيتحط جاهز وتعدّله)" style="width:100%;border:1px solid var(--line);border-radius:12px;padding:11px;font-family:inherit;font-size:13.5px;resize:vertical;background:#fbfdfb"></textarea>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:9px">
+        <label for="reqFiles" style="flex:0 0 auto;display:flex;align-items:center;gap:6px;background:#f0f4f1;color:var(--ink);font-weight:800;font-size:12.5px;padding:10px 12px;border-radius:11px;cursor:pointer">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>إرفاق ملفات
+        </label>
+        <input id="reqFiles" type="file" multiple accept="image/*,application/pdf" hidden>
+        <span id="reqFilesInfo" style="font-size:11.5px;color:var(--muted);font-weight:700"></span>
+        <button id="reqSend" style="margin-inline-start:auto;background:var(--brand);color:#fff;font-weight:800;padding:11px 18px;border-radius:11px">إرسال</button>
+      </div>
+      <div id="reqMsg" style="margin-top:9px;font-size:12.5px;font-weight:800"></div>
+    </div>
+    <h2 class="sec">طلباتك السابقة</h2>
+    <div id="reqList"></div>
   </section>
 
   <!-- ============ MORE ============ -->
