@@ -153,6 +153,24 @@ function ensureShell() {
     <div id="rateTop"></div>
     <h2 class="sec">نسبة السداد لكل محفظة</h2>
     <div id="rateList"></div>`);
+  ensureScreen('req', `<button class="backlink" data-goto="home">‹ رجوع للرئيسية</button>
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+      <button class="reqbtn primary" data-req="تكويد عميل">تكويد عميل</button>
+      <button class="reqbtn" data-req="دراسة ائتمانية">دراسة ائتمانية</button>
+      <button class="reqbtn" data-req="تقرير">تقرير</button>
+    </div>
+    <div class="card" style="padding:12px">
+      <textarea id="reqText" rows="4" style="width:100%;border:1px solid var(--line);border-radius:12px;padding:11px;font-family:inherit;font-size:13.5px"></textarea>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:9px">
+        <label for="reqFiles" style="background:#f0f4f1;font-weight:800;font-size:12.5px;padding:10px 12px;border-radius:11px">إرفاق ملفات</label>
+        <input id="reqFiles" type="file" multiple hidden>
+        <span id="reqFilesInfo" style="font-size:11.5px;color:var(--muted);font-weight:700"></span>
+        <button id="reqSend" style="margin-inline-start:auto;background:var(--brand);color:#fff;font-weight:800;padding:11px 18px;border-radius:11px">إرسال</button>
+      </div>
+      <div id="reqMsg" style="margin-top:9px;font-size:12.5px;font-weight:800"></div>
+    </div>
+    <h2 class="sec">طلباتك السابقة</h2>
+    <div id="reqList"></div>`);
   ensureScreen('hidden', `<button class="backlink" data-goto="more">‹ رجوع للمزيد</button>
     <div class="card kpi wide" style="margin-bottom:12px">
       <div class="lab"><span class="dot" style="background:var(--muted)"></span>عملاء مخفيين من المتأخرات</div>
@@ -297,6 +315,10 @@ function render() {
     sub: mtd ? `${fmt(mtd.count)} تمويل الشهر الحالي` : 'البيانات مش متاحة',
     foot: 'الإنتاجية'
   });
+  hbHtml += box({
+    goto: 'req', dot: '#b3261e', label: 'الطلبات',
+    val: 'طلب جديد', sub: 'تكويد عميل · دراسة ائتمانية · تقرير', foot: 'الطلبات'
+  });
   const branchRate = t.collection_rate || null;
   hbHtml += box({
     goto: 'rate', dot: '#8a6a1a', label: 'نسبة السداد',
@@ -439,6 +461,68 @@ function renderOfficers() {
     : `<div class="card empty" style="padding:26px 18px">بيانات المحافظ والإنتاجية لسه مش متوصلة — هتيجي في تحديث بعد كده</div>`;
   renderProd();
   renderRate();
+}
+
+const REQ_URL = () => API.replace(/\/$/, '') + '/requests';
+const REQ_TEMPLATES = {
+  'تكويد عميل': 'تكويد عميل جديد\nالاسم: \nالرقم القومي: \nالموبايل: \nالعنوان: \nالمهنة: \nالأخصائي المسؤول: ',
+  'دراسة ائتمانية': 'دراسة ائتمانية\nاسم العميل: \nالكود (اختياري): \nمبلغ التمويل: \nالمدة: \nملاحظات: ',
+  'تقرير': 'مطلوب تقرير\nنوع التقرير: \nالفترة: \nملاحظات: '
+};
+function renderReqList(items) {
+  const el = $('#reqList');
+  if (!el) return;
+  if (!items || !items.length) { el.innerHTML = emptyHTML('مفيش طلبات مبعوتة'); return; }
+  el.innerHTML = items.slice(0, 20).map(r => {
+    const d = new Date(r.created_at);
+    const when = d.toLocaleDateString('ar-EG', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    const atts = (r.attachments || []).length;
+    return `<div class="reqitem"><div class="k">${r.kind || 'عام'}</div>
+      <div class="t">${(r.text || '').split('\n').slice(0, 2).join(' · ').slice(0, 140)}</div>
+      <div class="m">${when}${atts ? ' · ' + atts + ' مرفق' : ''}</div></div>`;
+  }).join('');
+}
+async function loadRequests() {
+  try {
+    if (!(await ensureToken())) return;
+    const r = await fetch(REQ_URL() + '?k=' + encodeURIComponent(KEY), { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    renderReqList(j.requests || []);
+  } catch (e) {}
+}
+function readFileB64(file) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(String(fr.result).split(',')[1] || '');
+    fr.onerror = rej;
+    fr.readAsDataURL(file);
+  });
+}
+async function sendRequest() {
+  const box = $('#reqText'), msg = $('#reqMsg'), btn = $('#reqSend');
+  const text = (box.value || '').trim();
+  const files = [...(($('#reqFiles') || {}).files || [])];
+  if (!text && !files.length) { msg.style.color = 'var(--danger)'; msg.textContent = 'اكتب طلبك الأول'; return; }
+  btn.disabled = true; btn.textContent = 'بيتبعت…'; msg.textContent = '';
+  try {
+    const attachments = [];
+    for (const f of files.slice(0, 10)) {
+      if (f.size > 4 * 1024 * 1024) { msg.style.color = 'var(--danger)'; msg.textContent = 'الملف ' + f.name + ' أكبر من 4 ميجا'; btn.disabled = false; btn.textContent = 'إرسال'; return; }
+      attachments.push({ name: f.name, type: f.type || 'application/octet-stream', data: await readFileB64(f) });
+    }
+    if (!(await ensureToken())) throw new Error('no token');
+    const r = await fetch(REQ_URL() + '?k=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: ($('#reqKind') || {}).value || 'عام', text, attachments }) });
+    const j = await r.json();
+    if (!r.ok || !j.ok) throw new Error(j.error || ('http ' + r.status));
+    msg.style.color = 'var(--ok)';
+    msg.textContent = 'تم الإرسال — إيلاف هترد عليك في الشات';
+    box.value = ''; if ($('#reqFiles')) $('#reqFiles').value = ''; if ($('#reqFilesInfo')) $('#reqFilesInfo').textContent = '';
+    loadRequests();
+  } catch (e) {
+    msg.style.color = 'var(--danger)';
+    msg.textContent = 'مقدرتش أبعت: ' + e.message + ' — جرّب تاني';
+  } finally { btn.disabled = false; btn.textContent = 'إرسال'; }
 }
 
 function renderHidden() {
@@ -799,6 +883,7 @@ function renderSearch(q) {
 function go(s) {
   $$('.screen').forEach(x => x.classList.toggle('on', x.id === 's-' + s));
   if (s === 'hidden') safe(renderHidden);
+  if (s === 'req') safe(loadRequests);
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -905,10 +990,26 @@ $('#moreInstall').addEventListener('click', async () => {
     } else if (p) p.classList.remove('on');
   });
 })();
+document.addEventListener('click', e => {
+  const rb = e.target.closest('[data-req]');
+  if (rb) {
+    const kind = rb.dataset.req;
+    const t = $('#reqText');
+    if (t) { t.value = REQ_TEMPLATES[kind] || ''; t.focus(); }
+    const m = $('#reqMsg'); if (m) m.textContent = '';
+    return;
+  }
+});
+$('#reqSend') && $('#reqSend').addEventListener('click', sendRequest);
+$('#reqFiles') && $('#reqFiles').addEventListener('change', e => {
+  const n = e.target.files.length;
+  const info = $('#reqFilesInfo');
+  if (info) info.textContent = n ? n + ' ملف' : '';
+});
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=25').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=26').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
@@ -926,7 +1027,7 @@ function applyHash() {
   if (!h) return;
   const [s, ...rest0] = h.split('/');
   const rest = qs.get('q') ? [qs.get('q')] : rest0;
-  const map = { home: 'home', dues: 'dues', off: 'off', prod: 'prod', rate: 'rate', hidden: 'hidden', search: 'search', more: 'more', offclients: 'offclients' };
+  const map = { home: 'home', dues: 'dues', off: 'off', prod: 'prod', rate: 'rate', hidden: 'hidden', req: 'req', search: 'search', more: 'more', offclients: 'offclients' };
   if (map[s]) go(map[s]);
   const offParam = qs.get('off') || rest[0];
   if (s === 'off' && offParam) { PENDING = { kind: 'officer', v: offParam }; if (DATA) openOfficer(offParam); }
