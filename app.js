@@ -141,6 +141,8 @@ async function loadData(force) {
     render();
     syncNotes().then(ok => { if (ok) { safe(renderDues); safe(() => renderOfficerClients($('#ocSearch') ? $('#ocSearch').value : '')); } });
     flushNotes();
+    safe(pushSnapshot);
+    safe(loadSnaps);
     return true;
   } catch (e) {
     const c = localStorage.getItem('aman_cache');
@@ -875,6 +877,69 @@ function renderProd() {
     </div>`).join('') : emptyHTML('بيانات الإنتاجية لسه مش متوصلة — هتيجي في تحديث بعد كده');
 }
 
+
+/* ---------- daily snapshots + month comparison ---------- */
+const SNAP_URL = () => API.replace(/\/$/, '') + '/snap';
+function snapsLocal() { try { const v = JSON.parse(localStorage.getItem('aman_snaps') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function pushSnapshot() {
+  const br = DATA && DATA.totals && DATA.totals.collection_rate;
+  if (!br || !KEY || !br.total) return;
+  const body = { date: iso(new Date()), paid: br.paid, total: br.total, pct: br.pct };
+  const l = snapsLocal().filter(s => s.date !== body.date);
+  l.push({ ...body, at: new Date().toISOString() });
+  localStorage.setItem('aman_snaps', JSON.stringify(l.sort((x, y) => x.date.localeCompare(y.date))));
+  fetch(SNAP_URL() + '?k=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    .then(r => r.json())
+    .then(j => { if (j && j.ok && Array.isArray(j.snaps)) localStorage.setItem('aman_snaps', JSON.stringify(j.snaps)); })
+    .catch(() => {});
+}
+async function loadSnaps() {
+  if (!KEY) return;
+  try {
+    const r = await fetch(SNAP_URL() + '?k=' + encodeURIComponent(KEY), { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j && Array.isArray(j.snaps)) localStorage.setItem('aman_snaps', JSON.stringify(j.snaps));
+  } catch (e) {}
+}
+function monthCompare() {
+  const br = (DATA && DATA.totals && DATA.totals.collection_rate) || null;
+  if (!br) return null;
+  const today = iso(new Date());
+  const dom = +today.slice(8, 10);
+  const y = +today.slice(0, 4), m = +today.slice(5, 7);
+  const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+  const cand = snapsLocal().filter(s => (s.date || '').slice(0, 7) === prev);
+  if (!cand.length) return { cur: br, prev: null, prevMonth: prev };
+  cand.sort((a, b) => Math.abs(+a.date.slice(8, 10) - dom) - Math.abs(+b.date.slice(8, 10) - dom));
+  return { cur: br, prev: cand[0], prevMonth: prev };
+}
+function monthCompareHTML() {
+  const c = monthCompare();
+  if (!c) return '';
+  if (!c.prev) {
+    return `<div class="card" style="padding:12px;margin-bottom:12px">
+      <div class="lab" style="font-size:11px;color:var(--muted);font-weight:800">مقارنة الشهر</div>
+      <div class="sub" style="margin-top:4px;font-size:12px">المقارنة بتتجمع — أول مقارنة تبقى متاحة بعد ما يكون عندنا شهرين بيانات.</div>
+    </div>`;
+  }
+  const diff = c.cur.pct - c.prev.pct;
+  const up = diff >= 0;
+  return `<div class="card" style="padding:12px;margin-bottom:12px">
+    <div class="lab" style="font-size:11px;color:var(--muted);font-weight:800">الشهر ده مقابل نفس الفترة من الشهر اللي فات</div>
+    <div style="display:flex;align-items:center;gap:12px;margin-top:8px">
+      <div style="flex:1"><div style="font-size:10.5px;color:var(--muted);font-weight:700">الشهر ده</div>
+        <div class="num" style="font-size:20px;font-weight:800">${c.cur.pct.toFixed(1)}%</div>
+        <div style="font-size:10.5px;color:var(--muted);font-weight:700">${fmt(c.cur.paid)} من ${fmt(c.cur.total)}</div></div>
+      <div style="flex:1"><div style="font-size:10.5px;color:var(--muted);font-weight:700">${dmy(c.prev.date)}</div>
+        <div class="num" style="font-size:20px;font-weight:800">${c.prev.pct.toFixed(1)}%</div>
+        <div style="font-size:10.5px;color:var(--muted);font-weight:700">${fmt(c.prev.paid)} من ${fmt(c.prev.total)}</div></div>
+      <div style="text-align:center"><div class="num" style="font-size:15px;font-weight:800;color:${up ? 'var(--ok)' : 'var(--danger)'}">${up ? '▲' : '▼'} ${Math.abs(diff).toFixed(1)}</div>
+        <div style="font-size:10px;color:var(--muted);font-weight:700">نقطة</div></div>
+    </div>
+  </div>`;
+}
+
 function renderRate() {
   if (!DATA) return;
   const rated = (DATA.officers || []).filter(o => o.collection_rate != null)
@@ -886,7 +951,7 @@ function renderRate() {
       <div class="lab"><span class="dot" style="background:var(--gold)"></span>نسبة السداد — فرع سيدى غازى</div>
       <div class="val num">${br.pct.toFixed(2)}%</div>
       <div class="sub">${money(br.paid)} مسدد من ${money(br.total)} · تقرير نسبة السداد</div>
-    </div>` : (avg != null ? `<div class="card kpi wide">
+    </div>` + monthCompareHTML() : (avg != null ? `<div class="card kpi wide">
       <div class="lab"><span class="dot" style="background:var(--gold)"></span>متوسط نسبة السداد</div>
       <div class="val num">${avg.toFixed(1)}%</div>
       <div class="sub">محسوب من ${fmt(rated.length)} محفظة من ${fmt(total)} — الباقي لسه مش متوصل</div>
@@ -1225,7 +1290,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 61'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1292,7 +1357,15 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#chipUpdated').classList.contains('busy')) return; refreshNow(); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=59').catch(() => {}));
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js?v=61', { updateViaCache: 'none' }).then(reg => {
+      try { reg.update(); } catch (e) {}
+      setInterval(() => { try { reg.update(); } catch (e) {} }, 30 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') { try { reg.update(); } catch (e) {} }
+      });
+    }).catch(() => {});
+  });
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
