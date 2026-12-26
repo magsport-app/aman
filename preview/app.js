@@ -101,7 +101,7 @@ async function loadData(force) {
   if (force) setBusy(true);
   if (KEY && !(await ensureToken())) { showGate(true); $('#chipUpdated').innerHTML = '<i style="background:#ff9a8a"></i><span>الرمز مش صالح</span>'; return false; }
   const url = base + '/data' + (KEY ? '?k=' + encodeURIComponent(KEY) : '');
-  $('#btnRefresh').classList.add('spin');
+  const br0 = $('#btnRefresh'); if (br0) br0.classList.add('spin');
   try {
     const r = await fetch(url + (force ? (url.includes('?') ? '&' : '?') + 't=' + Date.now() : ''), { cache: force ? 'reload' : 'default' });
     if (r.status === 403) { showGate(!!KEY); $('#chipUpdated').innerHTML = '<i style="background:#ff9a8a"></i><span>محتاج رمز الدخول</span>'; return false; }
@@ -118,7 +118,7 @@ async function loadData(force) {
     $('#chipUpdated').innerHTML = '<i style="background:#ff9a8a"></i><span>تعذّر تحميل البيانات</span>';
     toast('تعذّر تحميل البيانات');
     return false;
-  } finally { $('#btnRefresh').classList.remove('spin'); setBusy(false); const pt = $('#ptr'); if (pt) pt.classList.remove('on'); }
+  } finally { const br = $('#btnRefresh'); if (br) br.classList.remove('spin'); setBusy(false); const pt = $('#ptr'); if (pt) pt.classList.remove('on'); }
 }
 
 
@@ -984,7 +984,7 @@ document.addEventListener('click', e => {
   const c = e.target.closest('[data-copy]');
   if (c) { navigator.clipboard?.writeText(c.dataset.copy); toast('اتنسخ الكود'); }
 });
-$('#btnRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
+
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
 $('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط'));
 $('#ocBack').addEventListener('click', () => go('off'));
@@ -1056,7 +1056,7 @@ $('#reqFiles') && $('#reqFiles').addEventListener('change', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=27').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=28').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
