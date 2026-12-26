@@ -693,7 +693,11 @@ function renderOfficerClients(q) {
       <div class="end"><div class="amt num">${fmt(c.balance)} <small>ج.م</small></div></div>
     </div>`).join('')}</div>` : emptyHTML('مفيش عملاء');
 }
-function closeSheet() { $('#sheet').hidden = true; }
+function closeSheet() {
+  const sh = $('#sheet');
+  if (sh) sh.hidden = true;
+  if (history.state && history.state.sheet) { try { history.back(); } catch (e) {} }
+}
 function clientInfo(key) {
   const c = (DATA.clients || []).find(x => (x.code || x.name) === key) || {};
   const match = r => (r.code && r.code === c.code) || (r.name && r.name === c.name);
@@ -771,6 +775,7 @@ function openClient(key) {
   $('#sheet').dataset.key = c.code || c.name;
   $('#sheet').dataset.date = info.monthRows.length ? info.monthRows[0].date : '';
   $('#sheet').hidden = false;
+  try { history.pushState({ s: CUR_SCREEN, sheet: 1, t: Date.now() }, ''); } catch (e) {}
 }
 
 function showStatement() {
@@ -819,7 +824,11 @@ function renderOfficerClients(q) {
       <div class="end"><div class="amt num">${fmt(c.balance)} <small>ج.م</small></div></div>
     </div>`).join('')}</div>` : emptyHTML('مفيش عملاء');
 }
-function closeSheet() { $('#sheet').hidden = true; }
+function closeSheet() {
+  const sh = $('#sheet');
+  if (sh) sh.hidden = true;
+  if (history.state && history.state.sheet) { try { history.back(); } catch (e) {} }
+}
 function clientInfo(key) {
   const c = (DATA.clients || []).find(x => (x.code || x.name) === key) || {};
   const match = r => (r.code && r.code === c.code) || (r.name && r.name === c.name);
@@ -897,13 +906,28 @@ function renderSearch(q) {
 }
 
 /* ---------- nav ---------- */
-function go(s) {
+let CUR_SCREEN = 'home';
+let NAV_LOCK = false;
+function navTo(s) {
+  if (NAV_LOCK) return;
+  try { history.pushState({ s, t: Date.now() }, ''); } catch (e) {}
+}
+function go(s, noPush) {
+  CUR_SCREEN = s;
   $$('.screen').forEach(x => x.classList.toggle('on', x.id === 's-' + s));
   if (s === 'hidden') safe(renderHidden);
   if (s === 'req') { safe(loadRequests); safe(() => setReqTab(REQ_KIND)); }
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
   window.scrollTo({ top: 0, behavior: 'instant' });
+  if (!noPush) navTo(s);
 }
+window.addEventListener('popstate', e => {
+  const st = e.state || { s: 'home' };
+  const sh = $('#sheet');
+  if (!st.sheet && sh && !sh.hidden) { sh.hidden = true; }
+  NAV_LOCK = true;
+  try { go(st.s || 'home', true); } finally { setTimeout(() => { NAV_LOCK = false; }, 0); }
+});
 
 /* ---------- events ---------- */
 $('#tabs').addEventListener('click', e => {
@@ -1026,7 +1050,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=36').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=37').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
