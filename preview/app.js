@@ -970,7 +970,7 @@ window.addEventListener('popstate', e => {
 });
 
 /* ---------- events ---------- */
-$('#tabs').addEventListener('click', e => {
+$('#tabs') && $('#tabs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (b) go(b.dataset.s);
 });
 $('#duesSeg').addEventListener('click', e => {
@@ -1090,7 +1090,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#chipUpdated').classList.contains('busy')) return; refreshNow(); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=53').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=54').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
