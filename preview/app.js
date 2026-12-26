@@ -290,33 +290,32 @@ function render() {
   });
   if (out) hbHtml += box({
     goto: 'off', dot: 'var(--gold)', label: 'رصيد المحافظ',
-    val: `<span class="hbn">${fmt(out.amount)}</span> <small>ج.م</small>`,
+    val: `${shortMoney(out.amount)} <small>ج.م</small>`,
     sub: `${fmt(out.clients)} عميل`,
     foot: 'المحافظ'
   });
   hbHtml += box({
     goto: 'off', dot: '#2f6f9e', label: 'محافظ الأخصائيين',
     val: offs.length ? `${fmt(offs.length)} <small>محفظة</small>` : '—',
-    sub: offs.length ? `أعلى رصيد ${fmt(offs[0].outstanding)} ج.م` : 'البيانات مش متاحة',
+    sub: offs.length ? `أعلى رصيد ${shortMoney(offs[0].outstanding)} ج.م` : 'البيانات مش متاحة',
     foot: 'الأخصائيين'
   });
-  const ratePct = (t.collection_rate && t.collection_rate.pct != null) ? t.collection_rate.pct : avgRate;
   hbHtml += box({
     goto: 'prod', dot: 'var(--brand-2)', label: 'الإنتاجية',
-    val: mtd ? `<span class="hbn">${fmt(mtd.amount)}</span> <small>ج.م</small>` : '—',
-    sub: mtd ? `${fmt(mtd.count)} تمويل الشهر الحالي${ratePct != null ? ' · تحصيل ' + ratePct.toFixed(1) + '%' : ''}` : 'البيانات مش متاحة',
+    val: mtd ? `${shortMoney(mtd.amount)} <small>ج.م</small>` : '—',
+    sub: mtd ? `${fmt(mtd.count)} تمويل الشهر الحالي` : 'البيانات مش متاحة',
     foot: 'الإنتاجية'
-  });
-  hbHtml += box({
-    goto: 'rate', dot: '#8a6a1a', label: 'نسبة السداد',
-    val: ratePct != null ? `${ratePct.toFixed(1)}%` : '—',
-    sub: branchRate ? `الفرع · ${fmt(branchRate.paid)} من ${fmt(branchRate.total)} ج.م`
-                    : (avgRate != null ? `متوسط ${fmt(rated.length)} من ${fmt((DATA.officers || []).length)} محفظة` : 'البيانات مش متاحة'),
-    foot: 'نسب السداد'
   });
   hbHtml += box({
     goto: 'req', dot: '#b3261e', label: 'الطلبات',
     val: 'طلب جديد', sub: 'تكويد عميل · رفع مرفقات', foot: 'الطلبات'
+  });
+  hbHtml += box({
+    goto: 'rate', dot: '#8a6a1a', label: 'نسبة السداد',
+    val: (branchRate || avgRate != null) ? `${(branchRate ? branchRate.pct : avgRate).toFixed(1)}%` : '—',
+    sub: branchRate ? `الفرع · ${shortMoney(branchRate.paid)} من ${shortMoney(branchRate.total)} ج.م`
+                    : (avgRate != null ? `متوسط ${fmt(rated.length)} من ${fmt((DATA.officers || []).length)} محفظة` : 'البيانات مش متاحة'),
+    foot: 'نسب السداد'
   });
   ensureHome().innerHTML = hbHtml;
 
@@ -1061,7 +1060,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=48').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=49').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
