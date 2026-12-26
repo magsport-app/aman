@@ -719,7 +719,7 @@ function clientInfo(key) {
   };
 }
 
-function openClient(key) {
+function openClient(key, noPush) {
   const info = clientInfo(key);
   const c = info.c;
   if (!c || (!c.code && !c.name)) return;
@@ -744,6 +744,7 @@ function openClient(key) {
   else if (info.inInstallments) dueBlock = '<div style="font-size:12px;color:var(--muted);font-weight:600;padding:6px 0">مفيش أقساط مستحقة في الفترة الجارية.</div>';
   else dueBlock = '<div style="font-size:12px;color:var(--muted);font-weight:600;padding:6px 0">بيانات الأقساط للعميل ده مش متاحة — العميل مش في كشف الأقساط المسحوب.</div>';
 
+  const noteDate = (info.monthRows[0] && info.monthRows[0].date) || clientMonthDate(c.code) || (iso(new Date()).slice(0, 8) + '01');
   $('#sheetBody').innerHTML = `
     <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:12px">
       <div style="flex:1"><div style="font-weight:800;font-size:16px">${c.name || key}</div>
@@ -758,24 +759,23 @@ function openClient(key) {
       <button data-stmt="1" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#f0f4f1;color:var(--ink);font-weight:800;padding:11px;border-radius:12px">بيان الحالة</button>
       ${info.monthRows.length ? `<button data-hide="${c.code}" data-date="${info.monthRows[0].date}" data-amt="${info.monthRows[0].amount || 0}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--danger-soft);color:var(--danger);font-weight:800;padding:11px;border-radius:12px">إخفاء القسط</button>` : ''}
     </div>
-    ${info.monthRows.length ? (() => {
-      const d = info.monthRows[0].date;
-      const n = getNote(c.code, d) || {};
+    ${(() => {
+      const n = getNote(c.code || key, noteDate) || {};
       return `<div style="padding:11px 12px;background:#fbfdf9;border:1px solid var(--line);border-radius:14px;margin-bottom:12px">
-        <div style="font-size:12px;font-weight:800;margin-bottom:7px">وعد العميل</div>
+        <div style="font-size:12px;font-weight:800;margin-bottom:7px">المعاد اللي قال عليه العميل</div>
         <input id="noteText" placeholder="اكتب اللي العميل قاله… (مثال: هيدفع يوم 30)" value="${(n.note || '').replace(/"/g, '&quot;')}" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);font-family:inherit;font-size:13px;margin-bottom:8px">
-        <button data-savenote="1" style="width:100%;background:var(--brand);color:#fff;font-weight:800;padding:10px;border-radius:11px">حفظ الوعد</button>
-        ${n.note ? `<div style="font-size:12px;font-weight:700;color:var(--ok);margin-top:8px">وعد العميل: ${n.note}</div>` : ''}
+        <button data-savenote="1" style="width:100%;background:var(--brand);color:#fff;font-weight:800;padding:10px;border-radius:11px">حفظ</button>
+        ${n.note ? `<div style="font-size:12px;font-weight:700;color:var(--ok);margin-top:8px">المعاد: ${n.note}</div>` : ''}
       </div>`;
-    })() : ''}
+    })()}
     <div id="stmtBox" hidden style="padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px"></div>
     <div style="font-weight:800;font-size:13px;margin:6px 0">الأقساط المستحقة</div>
     ${dueBlock}
     ${lateRows.length ? `<div style="font-weight:800;font-size:13px;margin:10px 0 4px;color:var(--danger)">متأخرات (${lateRows.length})</div>` + lateRows.map(r => line(r, true)).join('') : ''}`;
   $('#sheet').dataset.key = c.code || c.name;
-  $('#sheet').dataset.date = info.monthRows.length ? info.monthRows[0].date : '';
+  $('#sheet').dataset.date = noteDate;
   $('#sheet').hidden = false;
-  try { history.pushState({ s: CUR_SCREEN, sheet: 1, t: Date.now() }, ''); } catch (e) {}
+  if (!noPush) { try { history.pushState({ s: CUR_SCREEN, sheet: 1, t: Date.now() }, ''); } catch (e) {} }
 }
 
 function showStatement() {
@@ -957,7 +957,7 @@ document.addEventListener('click', e => {
     toast(pr || tx.trim() ? 'اتحفظ الوعد' : 'اتشال الوعد');
     renderDues();
     renderOfficerClients($('#ocSearch') ? $('#ocSearch').value : '');
-    openClient(code);
+    openClient(code, true);
     return;
   }
   const st = e.target.closest('[data-stmt]');
@@ -1050,7 +1050,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=37').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=39').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
