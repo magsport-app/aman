@@ -8,6 +8,7 @@ let KEY = localStorage.getItem('aman_key') || '';
 const DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 let DATA = null, tab = 'today';
+let PENDING = null;
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('on');
@@ -126,6 +127,7 @@ function render() {
 
   renderDues();
   renderOfficers();
+  if (PENDING) { const p = PENDING; PENDING = null; if (p.kind === 'officer') openOfficer(p.v); else { go('search'); openClient(p.v); } }
   renderSearch($('#clientSearch').value || '');
 }
 
@@ -387,9 +389,9 @@ function applyHash() {
   const map = { home: 'home', dues: 'dues', off: 'off', search: 'search', more: 'more', offclients: 'offclients' };
   if (map[s]) go(map[s]);
   const offParam = qs.get('off') || rest[0];
-  if (s === 'off' && offParam) setTimeout(() => openOfficer(offParam), 400);
+  if (s === 'off' && offParam) { PENDING = { kind: 'officer', v: offParam }; if (DATA) openOfficer(offParam); }
   const clParam = qs.get('client');
-  if (clParam) setTimeout(() => { go('search'); openClient(clParam); }, 400);
+  if (clParam) { PENDING = { kind: 'client', v: clParam }; if (DATA) { go('search'); openClient(clParam); } }
   if (s === 'dues' && rest[0]) setTab(rest[0]);
   if (s === 'search' && rest[0]) { $('#clientSearch').value = rest[0]; renderSearch(rest[0]); }
 }
