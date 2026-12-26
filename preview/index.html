@@ -231,6 +231,19 @@ nav.tabs button.on .dotnav{opacity:1}
 .dotnav{width:4px;height:4px;border-radius:50%;background:var(--brand);opacity:0;margin-top:-2px}
 @media(min-width:600px){body{background:#e9ede9}nav.tabs{box-shadow:0 -2px 20px rgba(16,35,28,.06)}}
 .chiprf.spinrf{animation:spin .9s linear infinite}
+@media print{
+  header.app,.backlink,.hmeta,#repFilters,#ptr,.toast{display:none!important}
+  .screen{display:none!important}
+  .screen.on{display:block!important;padding:0!important}
+  body{background:#fff!important;padding:0!important}
+  .rep-tbl{font-size:11px}
+  .rep-tbl th,.rep-tbl td{border-color:#999!important}
+}
+.rep-tbl{width:100%;border-collapse:collapse;font-size:11.5px;background:#fff;border-radius:10px;overflow:hidden}
+.rep-tbl th{background:#eef4ef;font-weight:800;font-size:10.5px;padding:7px 5px;text-align:right;border-bottom:1px solid var(--line)}
+.rep-tbl td{padding:6px 5px;border-bottom:1px solid var(--line);font-weight:700}
+.rep-tbl tr:last-child td{border-bottom:0}
+.rep-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11px;color:var(--muted);font-weight:800}
 </style>
 </head>
 <body>
@@ -386,6 +399,16 @@ nav.tabs button.on .dotnav{opacity:1}
         <span class="tx">بحث عن عميل<small>بالاسم أو الكود أو الموبايل</small></span>
         <span class="go">‹</span>
       </button>
+      <button class="item" data-goto="score">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+        <span class="tx">لوحة الأخصائيين<small>نسبة التحصيل والمتأخرات لكل أخصائي</small></span>
+        <span class="go">‹</span>
+      </button>
+      <button class="item" data-goto="report">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg></span>
+        <span class="tx">تقرير متأخرات PDF<small>جاهز للطبع أو الإرسال</small></span>
+        <span class="go">‹</span>
+      </button>
       <button class="item" data-goto="hidden">
         <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><path d="m4 4 16 16"/></svg></span>
         <span class="tx">المخفيين<small>عملاء أخفيتهم من المتأخرات — تقدر ترجّعهم</small></span>
@@ -398,6 +421,39 @@ nav.tabs button.on .dotnav{opacity:1}
       </button>
     </div>
     <div class="note" id="moreNote">البيانات للقراءة فقط — التطبيق لا يعدّل أي شيء على البوابة.</div>
+  </section>
+
+  <!-- ============ OFFICER SCORECARD ============ -->
+  <section class="screen" id="s-score">
+    <button class="backlink" data-goto="more">‹ رجوع للمزيد</button>
+    <div class="card kpi wide" style="margin-bottom:12px">
+      <div class="lab"><span class="dot" style="background:var(--danger)"></span>مين محتاج متابعة</div>
+      <div class="sub">مرتبين من الأسوأ للأفضل — نسبة التحصيل والمتأخرات</div>
+    </div>
+    <div id="scoreList"></div>
+  </section>
+
+  <!-- ============ PROMISES DUE ============ -->
+  <section class="screen" id="s-promises">
+    <button class="backlink" data-goto="home">‹ رجوع للرئيسية</button>
+    <div id="promiseBody"></div>
+  </section>
+
+  <!-- ============ PRINTABLE REPORT ============ -->
+  <section class="screen" id="s-report">
+    <button class="backlink" data-goto="more" id="repBack">‹ رجوع للمزيد</button>
+    <div class="card" id="repFilters" style="padding:12px;margin-bottom:10px">
+      <div style="display:flex;gap:8px;margin-bottom:8px">
+        <button class="reqbtn primary" id="repBranch">تقرير الفرع</button>
+        <button class="reqbtn" id="repPick">أخصائي معين</button>
+      </div>
+      <select id="repOfficer" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);font-family:inherit;font-size:13px;font-weight:700;background:#fbfdfb"></select>
+      <div style="display:flex;gap:8px;margin-top:9px">
+        <button id="repPrint" style="flex:1;background:var(--brand);color:#fff;font-weight:800;padding:11px;border-radius:11px">طباعة / حفظ PDF</button>
+        <button id="repWa" style="flex:1;background:#e7f6ec;color:#1f9d55;font-weight:800;padding:11px;border-radius:11px">إرسال واتساب</button>
+      </div>
+    </div>
+    <div id="repArea"></div>
   </section>
 </main>
 
