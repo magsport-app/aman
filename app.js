@@ -46,7 +46,7 @@ async function loadData(force) {
   $('#btnRefresh').classList.add('spin');
   try {
     const r = await fetch(url + (force ? '?t=' + Date.now() : ''), { cache: force ? 'reload' : 'default' });
-    if (r.status === 403) { showGate(true); $('#chipUpdated').innerHTML = '<i style="background:#ff9a8a"></i><span>محتاج رمز الدخول</span>'; return false; }
+    if (r.status === 403) { showGate(!!KEY); $('#chipUpdated').innerHTML = '<i style="background:#ff9a8a"></i><span>محتاج رمز الدخول</span>'; return false; }
     if (!r.ok) throw new Error('HTTP ' + r.status);
     DATA = await r.json();
     localStorage.setItem('aman_cache', JSON.stringify(DATA));
