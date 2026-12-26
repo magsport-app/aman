@@ -347,6 +347,16 @@ function render() {
                     : (avgRate != null ? `متوسط ${fmt(rated.length)} من ${fmt((DATA.officers || []).length)} محفظة` : 'البيانات مش متاحة'),
     foot: 'نسب السداد'
   });
+  const prDue = promisesDue();
+  if (prDue.length) {
+    const worst = prDue[0];
+    hbHtml = `<button class="hbox" data-goto="promises" style="grid-column:1/-1;width:100%;text-align:start;background:linear-gradient(160deg,#fff8e8,#fdf2d8);border:1px solid #ecdcae">
+      <div class="hb-lab" style="color:#7a5a12"><span class="dot" style="background:var(--gold)"></span>وعود مستحقة</div>
+      <div class="hb-val num" style="color:#6b4f10">${fmt(prDue.length)} <small style="color:#8a6a1a">وعد</small></div>
+      <div class="hb-sub" style="color:#7a5a12">أقدم وعد: ${worst.name} — ${worst.note.slice(0, 30)}</div>
+      <div class="hb-go" style="color:#8a6a1a"><span>شوف الوعود</span><i>‹</i></div>
+    </button>` + hbHtml;
+  }
   ensureHome().innerHTML = hbHtml;
 
   safe(renderDues);
@@ -354,6 +364,7 @@ function render() {
   safe(renderOfficers);
   if (PENDING) { const p = PENDING; PENDING = null; try { if (p.kind === 'officer') openOfficer(p.v); else { go('search'); openClient(p.v); } } catch (e) { toast('خطأ: ' + e.message); } }
   safe(() => renderSearch(($('#clientSearch') || {}).value || ''));
+  safe(() => morningNotify(false));
 }
 
 function emptyHTML(txt) {
@@ -642,6 +653,187 @@ async function sendRequest() {
     msg.style.color = 'var(--danger)';
     msg.textContent = 'مقدرتش أبعت: ' + e.message + ' — جرّب تاني';
   } finally { btn.disabled = false; btn.textContent = 'إرسال'; }
+}
+
+
+/* ---------- promises: pull a date out of free text ---------- */
+function arDigits(s) { return String(s == null ? '' : s).replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660)); }
+function parsePromiseDate(txt) {
+  const t = arDigits(txt || '').replace(/\s+/g, ' ');
+  const base = new Date(); base.setHours(0, 0, 0, 0);
+  const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  let m;
+  if ((m = t.match(/بعد\s*(\d{1,2})\s*(?:يوم|أيام|ايام)/))) { const d = new Date(base); d.setDate(d.getDate() + (+m[1])); return isoOf(d); }
+  if (/بعد\s*يوم\b|بعد\s*يومين/.test(t)) { const d = new Date(base); d.setDate(d.getDate() + (/يومين/.test(t) ? 2 : 1)); return isoOf(d); }
+  if (/(بكرة|بكره|غدا|غدًا)/.test(t)) { const d = new Date(base); d.setDate(d.getDate() + 1); return isoOf(d); }
+  if (/(النهاردة|النهارده|اليوم)/.test(t)) return isoOf(base);
+  if ((m = t.match(/يوم\s*(\d{1,2})/))) {
+    const day = +m[1];
+    if (day < 1 || day > 31) return '';
+    let d = new Date(base.getFullYear(), base.getMonth(), day);
+    if (d < base) { const nx = new Date(base.getFullYear(), base.getMonth() + 1, day); if (base.getDate() - day > 7) d = nx; }
+    return isoOf(d);
+  }
+  if ((m = t.match(/(\d{1,2})\s*\/\s*(\d{1,2})/))) {
+    const day = +m[1], mon = +m[2];
+    if (day >= 1 && day <= 31 && mon >= 1 && mon <= 12) return isoOf(new Date(base.getFullYear(), mon - 1, day));
+  }
+  return '';
+}
+function promisesDue() {
+  if (!DATA) return [];
+  const today = iso(new Date());
+  const out = [];
+  notesList().forEach(n => {
+    const d = parsePromiseDate(n.note || n.promise || '');
+    if (!d || d > today) return;
+    const c = (DATA.clients || []).find(x => (x.code || '') === n.code) || {};
+    const days = Math.round((new Date(today) - new Date(d)) / 86400000);
+    out.push({ code: n.code, name: c.name || n.code, officer: c.officer || '', phone: c.phone || '', note: (n.note || '').trim(), date: d, days });
+  });
+  return out.sort((x, y) => y.days - x.days);
+}
+function renderPromises() {
+  const el = $('#promiseBody');
+  if (!el) return;
+  const list = promisesDue();
+  if (!list.length) { el.innerHTML = emptyHTML('مفيش وعود مستحقة'); return; }
+  el.innerHTML = `<div class="card kpi wide" style="margin-bottom:10px">
+      <div class="lab"><span class="dot" style="background:var(--gold)"></span>وعود مستحقة</div>
+      <div class="val num">${fmt(list.length)} <small>وعد</small></div>
+      <div class="sub">الوعود اللي معادها النهاردة أو فات</div>
+    </div>` + list.map(p => `<div class="row" data-client="${p.code}" style="cursor:pointer">
+      <div class="av">${initials(p.name)}</div>
+      <div class="mid"><div class="nm">${p.name}</div>
+        <div class="mt"><span>${p.note.slice(0, 40)}</span></div>
+        <div class="mt"><span class="pill ${p.days > 0 ? 'late' : ''}">${p.days > 0 ? 'فات ' + p.days + ' يوم' : 'النهاردة'}</span></div></div>
+      <div class="end">${p.phone ? `<a class="callbtn" href="tel:${p.phone}" aria-label="اتصال"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></a>
+        <a class="callbtn" style="background:#e7f6ec;color:#1f9d55" href="${wa(p.phone)}" target="_blank" rel="noopener" aria-label="واتساب">${WA_ICON}</a>` : ''}</div>
+    </div>`).join('');
+}
+
+/* ---------- officer scorecard ---------- */
+function officerOverdueMap() {
+  const m = new Map();
+  (DATA.overdue || []).forEach(r => {
+    const k = (r.officer || '').trim() || 'بدون أخصائي';
+    const o = m.get(k) || { count: 0, amount: 0 };
+    o.count++; o.amount += (r.amount || 0);
+    m.set(k, o);
+  });
+  return m;
+}
+function officerMatch(a, b) {
+  const n = s => norm(s).replace(/\(.*?\)/g, '');
+  const x = n(a), y = n(b);
+  if (!x || !y) return false;
+  return x === y || x.startsWith(y) || y.startsWith(x);
+}
+function renderScore() {
+  const el = $('#scoreList');
+  if (!el) return;
+  const ov = officerOverdueMap();
+  const rows = (DATA.officers || []).map(o => {
+    let count = 0, amount = 0;
+    ov.forEach((v, k) => { if (officerMatch(k, o.name)) { count += v.count; amount += v.amount; } });
+    return { name: o.name, rate: o.collection_rate, clients: o.clients, count, amount };
+  });
+  rows.sort((x, y) => {
+    const rx = x.rate == null ? 1e9 : x.rate, ry = y.rate == null ? 1e9 : y.rate;
+    if (rx !== ry) return rx - ry;
+    return y.amount - x.amount;
+  });
+  el.innerHTML = `<div class="rows">${rows.map((r, i) => `
+    <div class="row" data-officer="${r.name}" style="cursor:pointer">
+      <div class="av" style="background:${r.rate != null && r.rate < 85 ? 'var(--danger-soft)' : 'var(--brand-ink)'};color:${r.rate != null && r.rate < 85 ? 'var(--danger)' : 'var(--brand)'}">${i + 1}</div>
+      <div class="mid"><div class="nm">${r.name}</div>
+        <div class="mt"><span class="num">${r.rate != null ? r.rate.toFixed(1) + '% تحصيل' : 'نسبة غير متاحة'}</span></div>
+        <div class="mt"><span>${fmt(r.count)} متأخر</span></div></div>
+      <div class="end"><div class="amt num" style="${r.amount ? 'color:var(--danger)' : ''}">${r.amount ? fmt(r.amount) + ' ج.م' : '—'}</div></div>
+    </div>`).join('')}</div>`;
+}
+
+/* ---------- printable overdue report ---------- */
+let REP_OFF = '';
+function reportRows() {
+  const all = (DATA.overdue || []).slice().sort((x, y) => (x.date || '').localeCompare(y.date || '') || (y.amount || 0) - (x.amount || 0));
+  return REP_OFF ? all.filter(r => officerMatch(r.officer || '', REP_OFF)) : all;
+}
+function renderReport() {
+  const sel = $('#repOfficer');
+  if (sel && !sel.dataset.done) {
+    sel.innerHTML = (DATA.officers || []).map(o => `<option value="${o.name}">${o.name}</option>`).join('');
+    sel.dataset.done = '1';
+  }
+  const rows = reportRows();
+  const total = rows.reduce((s, r) => s + (r.amount || 0), 0);
+  const title = REP_OFF ? 'متأخرات ' + REP_OFF : 'متأخرات ' + (DATA.branch || 'الفرع');
+  $('#repBranch').classList.toggle('primary', !REP_OFF);
+  $('#repPick').classList.toggle('primary', !!REP_OFF);
+  if (sel) sel.style.display = REP_OFF ? 'block' : 'none';
+  $('#repArea').innerHTML = `
+    <div class="rep-head"><span>${title}</span><span>${fmt(rows.length)} قسط · ${fmt(total)} ج.م</span></div>
+    <div style="font-size:10.5px;color:var(--muted);font-weight:700;margin-bottom:6px">تاريخ التقرير: ${new Date().toLocaleDateString('ar-EG')} · أمان — فريق البشبيشي</div>
+    <table class="rep-tbl"><thead><tr>
+      <th>اسم العميل</th><th>المبلغ</th><th>معاد القسط</th><th>الموبايل</th><th>الأخصائي</th>
+    </tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${r.name || ''}</td><td class="num">${fmt(r.amount)}</td><td class="num">${dmy(r.date)}</td><td class="num">${r.phone || '—'}</td><td>${(r.officer || '').split('(')[0]}</td></tr>`).join('')}
+      ${rows.length ? '' : '<tr><td colspan="5" style="text-align:center;color:#777">مفيش متأخرات</td></tr>'}
+    </tbody></table>`;
+}
+function reportWhatsApp() {
+  const rows = reportRows();
+  const total = rows.reduce((s, r) => s + (r.amount || 0), 0);
+  const head = `متأخرات ${REP_OFF ? REP_OFF : 'الفرع'} — ${fmt(rows.length)} قسط بإجمالي ${fmt(total)} ج.م\n`;
+  const body = rows.slice(0, 30).map((r, i) => `${i + 1}. ${r.name} — ${fmt(r.amount)} ج.م — ${dmy(r.date)} — ${r.phone || 'بدون رقم'}`).join('\n');
+  const more = rows.length > 30 ? `\n… و${rows.length - 30} عميل كمان` : '';
+  const url = 'https://wa.me/?text=' + encodeURIComponent(head + body + more);
+  window.open(url, '_blank', 'noopener');
+}
+
+
+/* ---------- morning notification ---------- */
+function morningOn() { return localStorage.getItem('aman_morning_on') === '1'; }
+function paintMorning() {
+  const el = $('#morningState');
+  if (!el) return;
+  const perm = (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported';
+  el.textContent = morningOn() && perm === 'granted' ? 'مفعّل — كل يوم الصبح' : (perm === 'denied' ? 'التنبيهات مرفوضة من إعدادات الموقع' : 'اضغط للتفعيل');
+}
+async function enableMorning() {
+  if (typeof Notification === 'undefined' || !('serviceWorker' in navigator)) { toast('التنبيهات مش مدعومة على المتصفح ده'); return; }
+  if (morningOn() && Notification.permission === 'granted') {
+    localStorage.removeItem('aman_morning_on');
+    paintMorning();
+    toast('اتوقف التنبيه الصباحي');
+    return;
+  }
+  let perm = Notification.permission;
+  if (perm !== 'granted') perm = await Notification.requestPermission();
+  if (perm !== 'granted') { paintMorning(); toast('من غير إذن التنبيهات مش هتشتغل'); return; }
+  localStorage.setItem('aman_morning_on', '1');
+  paintMorning();
+  toast('اتفعّل التنبيه الصباحي');
+  morningNotify(true);
+}
+async function morningNotify(force) {
+  if (!morningOn()) return;
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  if (!DATA) return;
+  const today = iso(new Date());
+  if (!force && localStorage.getItem('aman_morning_date') === today) return;
+  if (!force && new Date().getHours() < 7) return;
+  const ov = (DATA.overdue || []);
+  const amount = ov.reduce((s, r) => s + (r.amount || 0), 0);
+  const pr = promisesDue().length;
+  const body = ov.length ? `${fmt(ov.length)} قسط متأخر بإجمالي ${fmt(amount)} ج.م${pr ? ' · ' + fmt(pr) + ' وعد مستحق' : ''}` : 'مفيش متأخرات النهاردة';
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification('مساعد أمان — متأخرات النهاردة', { body, icon: './icons/icon-192-v2.png', badge: './icons/favicon-32-v2.png', dir: 'rtl', lang: 'ar', tag: 'aman-morning', data: { url: './' } });
+    localStorage.setItem('aman_morning_date', today);
+  } catch (e) {
+    try { new Notification('مساعد أمان — متأخرات النهاردة', { body, dir: 'rtl' }); localStorage.setItem('aman_morning_date', today); } catch (e2) {}
+  }
 }
 
 function renderHidden() {
@@ -957,6 +1149,10 @@ function go(s, noPush) {
   $$('.screen').forEach(x => x.classList.toggle('on', x.id === 's-' + s));
   if (s === 'hidden') safe(renderHidden);
   if (s === 'req') { safe(loadRequests); safe(() => setReqTab(REQ_KIND)); }
+  if (s === 'score') safe(renderScore);
+  if (s === 'promises') safe(renderPromises);
+  if (s === 'report') safe(renderReport);
+  if (s === 'more') safe(paintMorning);
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
   window.scrollTo({ top: 0, behavior: 'instant' });
   if (!noPush) navTo(s);
@@ -1022,6 +1218,12 @@ document.addEventListener('click', e => {
   if (c) { navigator.clipboard?.writeText(c.dataset.copy); toast('اتنسخ الكود'); }
 });
 
+$('#repBranch').addEventListener('click', () => { REP_OFF = ''; safe(renderReport); });
+$('#repPick').addEventListener('click', () => { REP_OFF = $('#repOfficer').value || ''; safe(renderReport); });
+$('#repOfficer').addEventListener('change', () => { REP_OFF = $('#repOfficer').value || ''; safe(renderReport); });
+$('#repPrint').addEventListener('click', () => { window.print(); });
+$('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
+$('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
 $('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط'));
 $('#ocBack').addEventListener('click', () => go('off'));
@@ -1090,7 +1292,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#chipUpdated').classList.contains('busy')) return; refreshNow(); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=57').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=59').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
