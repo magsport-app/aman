@@ -398,40 +398,174 @@ function renderOfficerClients(q) {
     </div>`).join('')}</div>` : emptyHTML('مفيش عملاء');
 }
 function closeSheet() { $('#sheet').hidden = true; }
+function clientInfo(key) {
+  const c = (DATA.clients || []).find(x => (x.code || x.name) === key) || {};
+  const match = r => (r.code && r.code === c.code) || (r.name && r.name === c.name);
+  const dueRows = (DATA.due || []).filter(match).sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+  const lateRows = (DATA.overdue || []).filter(match);
+  const any = lateRows[0] || dueRows[0] || null;
+  const phone = c.phone || (any && any.phone) || '';
+  const instAmount = c.inst_amount != null ? c.inst_amount : (any && any.amount != null ? any.amount : null);
+  const nextDate = c.next_date || (dueRows[0] && dueRows[0].date) || '';
+  return {
+    c, dueRows, lateRows, inInstallments: !!(dueRows.length || lateRows.length),
+    phone, instAmount, nextDate,
+    lateCount: lateRows.length,
+    lateAmount: lateRows.reduce((s, r) => s + (r.amount || 0), 0),
+    maxDays: lateRows.reduce((m, r) => Math.max(m, r.days_late || 0), 0)
+  };
+}
+
 function openClient(key) {
-  const c = (DATA.clients || []).find(x => (x.code || x.name) === key);
-  if (!c) return;
-  const dueRows = (DATA.due || []).filter(r => r.code === c.code || r.name === c.name);
-  const lateRows = (DATA.overdue || []).filter(r => r.code === c.code || r.name === c.name);
-  const inLate = lateRows.length > 0;
+  const info = clientInfo(key);
+  const c = info.c;
+  if (!c || (!c.code && !c.name)) return;
+  const { dueRows, lateRows, phone, instAmount, nextDate } = info;
+  const cell = (k, v) => `<div><div style="font-size:11px;color:var(--muted);font-weight:700">${k}</div><div class="num" style="font-weight:800;font-size:15px">${v}</div></div>`;
   const line = (r, late) => `<div class="row" style="padding:9px 0">
       <div class="mid"><div class="nm" style="font-size:12.5px">${dayLabel(r.date)}</div>
       <div class="mt">${late ? `<span class="pill late">${r.days_late} يوم</span>` : '<span class="pill">مستحق</span>'}</div></div>
       <div class="end"><div class="amt num">${fmt(r.amount)} <small>ج.م</small></div></div></div>`;
+
+  const cells = [];
+  if (c.balance != null) cells.push(cell('الرصيد المتبقي', fmt(c.balance) + ' ج.م'));
+  if (instAmount != null) cells.push(cell('قيمة القسط', fmt(instAmount) + ' ج.م'));
+  if (nextDate) cells.push(cell('القسط القادم', dayLabel(nextDate)));
+  if (phone) cells.push(cell('الموبايل', phone));
+  if (c.nid) cells.push(`<div style="grid-column:1/-1"><div style="font-size:11px;color:var(--muted);font-weight:700">الرقم القومي</div><div class="num" style="font-weight:800;font-size:13px">${c.nid}</div></div>`);
+
+  let dueBlock;
+  if (dueRows.length) dueBlock = dueRows.map(r => line(r, false)).join('');
+  else if (lateRows.length) dueBlock = '<div style="font-size:12px;color:var(--muted);font-weight:600;padding:6px 0">مفيش أقساط مستحقة في الفترة الجارية — عنده متأخرات تحت.</div>';
+  else if (info.inInstallments) dueBlock = '<div style="font-size:12px;color:var(--muted);font-weight:600;padding:6px 0">مفيش أقساط مستحقة في الفترة الجارية.</div>';
+  else dueBlock = '<div style="font-size:12px;color:var(--muted);font-weight:600;padding:6px 0">بيانات الأقساط للعميل ده مش متاحة — العميل مش في كشف الأقساط المسحوب.</div>';
+
   $('#sheetBody').innerHTML = `
     <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:12px">
-      <div style="flex:1"><div style="font-weight:800;font-size:16px">${c.name}</div>
+      <div style="flex:1"><div style="font-weight:800;font-size:16px">${c.name || key}</div>
       <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-top:2px">${c.officer || ''}${c.code ? ' · كود ' + c.code : ''}</div></div>
       <button onclick="closeSheet()" style="font-size:12px;font-weight:800;color:var(--muted)">إغلاق</button>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px">
-      <div><div style="font-size:11px;color:var(--muted);font-weight:700">الرصيد المتبقي</div><div class="num" style="font-weight:800;font-size:15px">${fmt(c.balance)} ج.م</div></div>
-      <div><div style="font-size:11px;color:var(--muted);font-weight:700">قيمة القسط</div><div class="num" style="font-weight:800;font-size:15px">${c.inst_amount ? fmt(c.inst_amount) + ' ج.م' : '—'}</div></div>
-      <div><div style="font-size:11px;color:var(--muted);font-weight:700">القسط القادم</div><div style="font-weight:700;font-size:13px">${c.next_date ? dayLabel(c.next_date) : '—'}</div></div>
-      <div><div style="font-size:11px;color:var(--muted);font-weight:700">الموبايل</div><div class="num" style="font-weight:700;font-size:13px">${c.phone || '—'}</div></div>
-      ${c.nid ? `<div style="grid-column:1/-1"><div style="font-size:11px;color:var(--muted);font-weight:700">الرقم القومي</div><div class="num" style="font-weight:700;font-size:13px">${c.nid}</div></div>` : ''}
-    </div>
-    ${c.phone ? `<div style="display:flex;gap:8px;margin-bottom:12px">
-      <a href="tel:${c.phone}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--ok-soft);color:var(--ok);font-weight:800;padding:11px;border-radius:12px">اتصال</a>
-      <a href="${wa(c.phone)}" target="_blank" rel="noopener" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#e7f6ec;color:#1f9d55;font-weight:800;padding:11px;border-radius:12px"><span style="width:17px;height:17px;display:inline-block">${WA_ICON}</span>واتساب</a></div>` : ''}
+    ${cells.length ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px">${cells.join('')}</div>` : ''}
+    ${phone ? `<div style="display:flex;gap:8px;margin-bottom:12px">
+      <a href="tel:${phone}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--ok-soft);color:var(--ok);font-weight:800;padding:11px;border-radius:12px">اتصال</a>
+      <a href="${wa(phone)}" target="_blank" rel="noopener" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#e7f6ec;color:#1f9d55;font-weight:800;padding:11px;border-radius:12px"><span style="width:17px;height:17px;display:inline-block">${WA_ICON}</span>واتساب</a></div>` : ''}
     <div style="display:flex;gap:8px;margin-bottom:12px">
       <button data-stmt="1" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#f0f4f1;color:var(--ink);font-weight:800;padding:11px;border-radius:12px">بيان الحالة</button>
-      ${inLate ? `<button data-hide="${c.code}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--danger-soft);color:var(--danger);font-weight:800;padding:11px;border-radius:12px">إخفاء من المتأخرات</button>` : ''}
+      ${lateRows.length ? `<button data-hide="${c.code}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--danger-soft);color:var(--danger);font-weight:800;padding:11px;border-radius:12px">إخفاء من المتأخرات</button>` : ''}
     </div>
     <div id="stmtBox" hidden style="padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px"></div>
     <div style="font-weight:800;font-size:13px;margin:6px 0">الأقساط المستحقة</div>
-    ${dueRows.length ? dueRows.map(r => line(r, false)).join('') : '<div style="font-size:12px;color:var(--muted);font-weight:600;padding:6px 0">مفيش أقساط في الفترة الحالية</div>'}
-    ${lateRows.length ? `<div style="font-weight:800;font-size:13px;margin:10px 0 4px;color:var(--danger)">متأخرات</div>` + lateRows.map(r => line(r, true)).join('') : ''}`;
+    ${dueBlock}
+    ${lateRows.length ? `<div style="font-weight:800;font-size:13px;margin:10px 0 4px;color:var(--danger)">متأخرات (${lateRows.length})</div>` + lateRows.map(r => line(r, true)).join('') : ''}`;
+  $('#sheet').dataset.key = c.code || c.name;
+  $('#sheet').hidden = false;
+}
+
+function showStatement() {
+  const box = $('#stmtBox');
+  if (!box) return;
+  if (!box.hidden) { box.hidden = true; return; }
+  const key = $('#sheet').dataset.key;
+  const info = clientInfo(key);
+  const c = info.c || {};
+  const row = (k, v, cls) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line)"><span style="font-size:12px;color:var(--muted);font-weight:700">${k}</span><span class="num" style="font-size:12.5px;font-weight:800${cls ? ';color:' + cls : ''}">${v}</span></div>`;
+  const rows = [];
+  if (c.code) rows.push(row('كود العميل', c.code));
+  if (c.officer) rows.push(row('الأخصائي', c.officer));
+  if (c.balance != null) rows.push(row('الرصيد المتبقي', fmt(c.balance) + ' ج.م'));
+  if (info.instAmount != null) rows.push(row('قيمة القسط', fmt(info.instAmount) + ' ج.م'));
+  if (info.nextDate) rows.push(row('القسط القادم', dayLabel(info.nextDate)));
+  if (info.lateRows.length) {
+    rows.push(row('عدد الأقساط المتأخرة', fmt(info.lateCount), 'var(--danger)'));
+    rows.push(row('قيمة المتأخرات', fmt(info.lateAmount) + ' ج.م', 'var(--danger)'));
+    rows.push(row('أقصى تأخير', info.maxDays + ' يوم', 'var(--danger)'));
+  }
+  if (info.phone) rows.push(row('الموبايل', info.phone));
+  if (c.nid) rows.push(row('الرقم القومي', c.nid));
+  box.innerHTML = `<div style="font-weight:800;font-size:13px;margin-bottom:6px">بيان حالة — ${c.name || key}</div>`
+    + rows.join('')
+    + `<div style="font-size:11px;color:var(--muted);font-weight:600;margin-top:8px">${info.inInstallments ? 'ده اللي متاح من البيانات المسحوبة. بيان الحالة الكامل من البوابة (الضامن، جدول الأقساط، السداد) لسه مش متوصل.' : 'العميل ده مش في كشف الأقساط المسحوب، فمفيش قسط أو موبايل أو متأخرات متاحة ليه دلوقتي — الرصيد جاي من كشف المحافظ.'}</div>`;
+  box.hidden = false;
+}
+
+function renderOfficerClients(q) {
+  if (!DATA) return;
+  const off = (DATA.officers || []).find(o => o.name === CUR_OFF) || {};
+  let list = (DATA.clients || []).filter(c => (c.officer || '') === CUR_OFF);
+  if (q) { const nq = norm(q); list = list.filter(c => norm(c.name).includes(nq) || (c.code || '').includes(q)); }
+  list.sort((a, b) => (b.balance || 0) - (a.balance || 0));
+  $('#ocName').textContent = CUR_OFF;
+  $('#ocTotal').innerHTML = `${fmt(off.outstanding)} <small>ج.م</small>`;
+  $('#ocSub').textContent = `${fmt(off.clients)} عميل${off.collection_rate != null ? ' · نسبة السداد ' + off.collection_rate.toFixed(0) + '%' : ''}`;
+  $('#ocBody').innerHTML = list.length ? `<div class="rows">${list.map(c => `
+    <div class="row" data-client="${c.code || c.name}" style="cursor:pointer">
+      <div class="av">${initials(c.name)}</div>
+      <div class="mid"><div class="nm">${c.name}</div><div class="mt"><span class="num">${c.code || ''}</span></div></div>
+      <div class="end"><div class="amt num">${fmt(c.balance)} <small>ج.م</small></div></div>
+    </div>`).join('')}</div>` : emptyHTML('مفيش عملاء');
+}
+function closeSheet() { $('#sheet').hidden = true; }
+function clientInfo(key) {
+  const c = (DATA.clients || []).find(x => (x.code || x.name) === key) || {};
+  const match = r => (r.code && r.code === c.code) || (r.name && r.name === c.name);
+  const dueRows = (DATA.due || []).filter(match).sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+  const lateRows = (DATA.overdue || []).filter(match);
+  const any = lateRows[0] || dueRows[0] || null;
+  const phone = c.phone || (any && any.phone) || '';
+  const instAmount = c.inst_amount != null ? c.inst_amount : (any && any.amount != null ? any.amount : null);
+  const nextDate = c.next_date || (dueRows[0] && dueRows[0].date) || '';
+  return {
+    c, dueRows, lateRows, inInstallments: !!(dueRows.length || lateRows.length),
+    phone, instAmount, nextDate,
+    lateCount: lateRows.length,
+    lateAmount: lateRows.reduce((s, r) => s + (r.amount || 0), 0),
+    maxDays: lateRows.reduce((m, r) => Math.max(m, r.days_late || 0), 0)
+  };
+}
+
+function openClient(key) {
+  const info = clientInfo(key);
+  const c = info.c;
+  if (!c || (!c.code && !c.name)) return;
+  const { dueRows, lateRows, phone, instAmount, nextDate } = info;
+  const cell = (k, v) => `<div><div style="font-size:11px;color:var(--muted);font-weight:700">${k}</div><div class="num" style="font-weight:800;font-size:15px">${v}</div></div>`;
+  const line = (r, late) => `<div class="row" style="padding:9px 0">
+      <div class="mid"><div class="nm" style="font-size:12.5px">${dayLabel(r.date)}</div>
+      <div class="mt">${late ? `<span class="pill late">${r.days_late} يوم</span>` : '<span class="pill">مستحق</span>'}</div></div>
+      <div class="end"><div class="amt num">${fmt(r.amount)} <small>ج.م</small></div></div></div>`;
+
+  const cells = [];
+  if (c.balance != null) cells.push(cell('الرصيد المتبقي', fmt(c.balance) + ' ج.م'));
+  if (instAmount != null) cells.push(cell('قيمة القسط', fmt(instAmount) + ' ج.م'));
+  if (nextDate) cells.push(cell('القسط القادم', dayLabel(nextDate)));
+  if (phone) cells.push(cell('الموبايل', phone));
+  if (c.nid) cells.push(`<div style="grid-column:1/-1"><div style="font-size:11px;color:var(--muted);font-weight:700">الرقم القومي</div><div class="num" style="font-weight:800;font-size:13px">${c.nid}</div></div>`);
+
+  let dueBlock;
+  if (dueRows.length) dueBlock = dueRows.map(r => line(r, false)).join('');
+  else if (lateRows.length) dueBlock = '<div style="font-size:12px;color:var(--muted);font-weight:600;padding:6px 0">مفيش أقساط مستحقة في الفترة الجارية — عنده متأخرات تحت.</div>';
+  else if (info.inInstallments) dueBlock = '<div style="font-size:12px;color:var(--muted);font-weight:600;padding:6px 0">مفيش أقساط مستحقة في الفترة الجارية.</div>';
+  else dueBlock = '<div style="font-size:12px;color:var(--muted);font-weight:600;padding:6px 0">بيانات الأقساط للعميل ده مش متاحة — العميل مش في كشف الأقساط المسحوب.</div>';
+
+  $('#sheetBody').innerHTML = `
+    <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:12px">
+      <div style="flex:1"><div style="font-weight:800;font-size:16px">${c.name || key}</div>
+      <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-top:2px">${c.officer || ''}${c.code ? ' · كود ' + c.code : ''}</div></div>
+      <button onclick="closeSheet()" style="font-size:12px;font-weight:800;color:var(--muted)">إغلاق</button>
+    </div>
+    ${cells.length ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px">${cells.join('')}</div>` : ''}
+    ${phone ? `<div style="display:flex;gap:8px;margin-bottom:12px">
+      <a href="tel:${phone}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--ok-soft);color:var(--ok);font-weight:800;padding:11px;border-radius:12px">اتصال</a>
+      <a href="${wa(phone)}" target="_blank" rel="noopener" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#e7f6ec;color:#1f9d55;font-weight:800;padding:11px;border-radius:12px"><span style="width:17px;height:17px;display:inline-block">${WA_ICON}</span>واتساب</a></div>` : ''}
+    <div style="display:flex;gap:8px;margin-bottom:12px">
+      <button data-stmt="1" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#f0f4f1;color:var(--ink);font-weight:800;padding:11px;border-radius:12px">بيان الحالة</button>
+      ${lateRows.length ? `<button data-hide="${c.code}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--danger-soft);color:var(--danger);font-weight:800;padding:11px;border-radius:12px">إخفاء من المتأخرات</button>` : ''}
+    </div>
+    <div id="stmtBox" hidden style="padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px"></div>
+    <div style="font-weight:800;font-size:13px;margin:6px 0">الأقساط المستحقة</div>
+    ${dueBlock}
+    ${lateRows.length ? `<div style="font-weight:800;font-size:13px;margin:10px 0 4px;color:var(--danger)">متأخرات (${lateRows.length})</div>` + lateRows.map(r => line(r, true)).join('') : ''}`;
   $('#sheet').dataset.key = c.code || c.name;
   $('#sheet').hidden = false;
 }
@@ -555,7 +689,7 @@ $('#moreInstall').addEventListener('click', async () => {
 
 /* service worker */
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=14').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=15').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
