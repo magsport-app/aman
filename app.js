@@ -117,6 +117,7 @@ async function refreshNow() {
   const ok = await loadData(true);
   if (ok) {
     localStorage.setItem('aman_fetched_at', new Date().toISOString());
+    OFFLINE_SINCE = '';
     safe(chipState);
     toast('اتحدثت البيانات');
   } else {
@@ -146,7 +147,7 @@ async function loadData(force) {
     return true;
   } catch (e) {
     const c = localStorage.getItem('aman_cache');
-    if (c) { DATA = JSON.parse(c); render(); toast('مفيش اتصال — بيعرض آخر نسخة'); return false; }
+    if (c) { DATA = JSON.parse(c); OFFLINE_SINCE = DATA.generated_at || ''; render(); toast('مفيش اتصال — بيعرض آخر نسخة'); return false; }
     $('#chipUpdated').innerHTML = '<i style="background:#ff9a8a"></i><span>تعذّر تحميل البيانات</span>';
     toast('تعذّر تحميل البيانات');
     return false;
@@ -291,8 +292,8 @@ function render() {
 
   /* home — six boxes, two per row, each tapping through to its section */
   const today = (DATA.due || []).filter(x => x.date === iso(new Date()));
-  const _hid = hiddenKeys();
-  const late = (DATA.overdue || []).filter(x => !_hid.has(instKey(x.code, x.date)));
+  const _hid = hiddenKeys(), _paid = paidKeys();
+  const late = (DATA.overdue || []).filter(x => !_hid.has(instKey(x.code, x.date)) && !_paid.has(instKey(x.code, x.date)));
   const lateAmount = late.reduce((s, x) => s + (x.amount || 0), 0);
   const out = t.outstanding || null;
   const offs = (DATA.officers || []).slice().sort((x, y) => (y.outstanding || 0) - (x.outstanding || 0));
@@ -359,6 +360,7 @@ function render() {
       <div class="hb-go" style="color:#8a6a1a"><span>شوف الوعود</span><i>‹</i></div>
     </button>` + hbHtml;
   }
+  hbHtml = offlineStrip() + hbHtml;
   ensureHome().innerHTML = hbHtml;
 
   safe(renderDues);
@@ -367,6 +369,8 @@ function render() {
   if (PENDING) { const p = PENDING; PENDING = null; try { if (p.kind === 'officer') openOfficer(p.v); else { go('search'); openClient(p.v); } } catch (e) { toast('خطأ: ' + e.message); } }
   safe(() => renderSearch(($('#clientSearch') || {}).value || ''));
   safe(() => morningNotify(false));
+  safe(weekNotify);
+  safe(loadPaid);
 }
 
 function emptyHTML(txt) {
@@ -415,8 +419,8 @@ function renderDues() {
     (DATA.due || []).forEach(x => (g[x.date] = g[x.date] || []).push(x));
     sections = Object.keys(g).sort().map(k => ({ label: dayLabel(k), rows: g[k] }));
   } else {
-    const hid = hiddenKeys();
-    const past = (DATA.overdue || []).filter(x => !hid.has(instKey(x.code, x.date)))
+    const hid = hiddenKeys(), pk = paidKeys();
+    const past = (DATA.overdue || []).filter(x => !hid.has(instKey(x.code, x.date)) && !pk.has(instKey(x.code, x.date)))
       .sort((x, y) => (x.date || '').localeCompare(y.date || ''));
     const upcoming = (DATA.due || [])
       .filter(x => x.date && x.date.slice(0, 7) === ym && x.date >= todayIso && !hid.has(instKey(x.code, x.date)))
@@ -717,7 +721,8 @@ function renderPromises() {
 /* ---------- officer scorecard ---------- */
 function officerOverdueMap() {
   const m = new Map();
-  (DATA.overdue || []).forEach(r => {
+  const pk = paidKeys(), hid = hiddenKeys();
+  (DATA.overdue || []).filter(r => !pk.has(instKey(r.code, r.date)) && !hid.has(instKey(r.code, r.date))).forEach(r => {
     const k = (r.officer || '').trim() || 'بدون أخصائي';
     const o = m.get(k) || { count: 0, amount: 0 };
     o.count++; o.amount += (r.amount || 0);
@@ -758,7 +763,8 @@ function renderScore() {
 /* ---------- printable overdue report ---------- */
 let REP_OFF = '';
 function reportRows() {
-  const all = (DATA.overdue || []).slice().sort((x, y) => (x.date || '').localeCompare(y.date || '') || (y.amount || 0) - (x.amount || 0));
+  const _pk = paidKeys(), _hd = hiddenKeys();
+  const all = (DATA.overdue || []).filter(r => !_pk.has(instKey(r.code, r.date)) && !_hd.has(instKey(r.code, r.date))).sort((x, y) => (x.date || '').localeCompare(y.date || '') || (y.amount || 0) - (x.amount || 0));
   return REP_OFF ? all.filter(r => officerMatch(r.officer || '', REP_OFF)) : all;
 }
 function renderReport() {
@@ -837,6 +843,170 @@ async function morningNotify(force) {
   } catch (e) {
     try { new Notification('مساعد أمان — متأخرات النهاردة', { body, dir: 'rtl' }); localStorage.setItem('aman_morning_date', today); } catch (e2) {}
   }
+}
+
+
+/* ---------- offline state ---------- */
+let OFFLINE_SINCE = '';
+function offlineStrip() {
+  if (!OFFLINE_SINCE) return '';
+  return `<div class="card" style="padding:9px 12px;margin:0 0 10px;background:#fff4e5;border:1px solid #f0d9b5">
+    <div style="font-size:11.5px;font-weight:800;color:#7a5312">مفيش اتصال — بيانات محفوظة، آخر تحديث ${relTime(OFFLINE_SINCE)}</div>
+  </div>`;
+}
+
+/* ---------- cash payments recorded in the app ---------- */
+const PAID_URL = () => API.replace(/\/$/, '') + '/paid';
+function paidList() { try { const v = JSON.parse(localStorage.getItem('aman_paid') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function savePaidLocal(rec) {
+  const l = paidList().filter(x => !(x.code === rec.code && x.date === rec.date));
+  l.push(rec);
+  localStorage.setItem('aman_paid', JSON.stringify(l));
+}
+function paidKeys() { return new Set(paidList().map(x => instKey(x.code, x.date))); }
+function isPaid(code, date) { return paidKeys().has(instKey(code, date)); }
+async function markPaid(code, name, date, amount) {
+  const rec = { id: 'loc_' + Date.now().toString(36), code, name: name || '', date, amount: amount || 0, note: '', at: new Date().toISOString(), synced: 0 };
+  savePaidLocal(rec);
+  safe(render);
+  try {
+    const r = await fetch(PAID_URL() + '?k=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, name, date, amount }) });
+    const j = await r.json();
+    if (j && j.ok && j.saved) { savePaidLocal({ ...j.saved, synced: 1 }); safe(render); }
+  } catch (e) {}
+  toast('اتسجل مدفوع — اتشال من المتأخرات');
+}
+async function unmarkPaid(code, date) {
+  const rec = paidList().find(x => x.code === code && x.date === date);
+  localStorage.setItem('aman_paid', JSON.stringify(paidList().filter(x => !(x.code === code && x.date === date))));
+  safe(render);
+  if (rec && rec.id && rec.synced) {
+    try { await fetch(PAID_URL() + '?k=' + encodeURIComponent(KEY) + '&id=' + encodeURIComponent(rec.id), { method: 'DELETE' }); } catch (e) {}
+  }
+  toast('اتشال تسجيل الدفع');
+}
+async function loadPaid() {
+  if (!KEY) return;
+  try {
+    const r = await fetch(PAID_URL() + '?k=' + encodeURIComponent(KEY), { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j && Array.isArray(j.paid)) {
+      const local = paidList().filter(x => !x.synced);
+      const merged = j.paid.map(x => ({ ...x, synced: 1 })).concat(local);
+      localStorage.setItem('aman_paid', JSON.stringify(merged));
+      safe(render);
+    }
+  } catch (e) {}
+}
+function renderPaidScreen() {
+  const el = $('#paidBody');
+  if (!el) return;
+  const l = paidList().slice().sort((x, y) => (y.at || '').localeCompare(x.at || ''));
+  if (!l.length) { el.innerHTML = emptyHTML('مفيش مدفوعات مسجلة'); return; }
+  el.innerHTML = `<div class="card" style="padding:11px 13px;margin-bottom:10px;font-size:11.5px;font-weight:700;color:var(--muted)">
+      الدفعات دي متسجلة في التطبيق بس — مش بتعدّل البوابة.</div>` + l.map(p => `
+    <div class="row">
+      <div class="av">${initials(p.name || p.code)}</div>
+      <div class="mid"><div class="nm">${p.name || p.code}</div>
+        <div class="mt"><span class="num">${p.code}</span> · <span>${dmy(p.date)}</span></div></div>
+      <div class="end"><div class="amt num">${fmt(p.amount)} <small>ج.م</small></div>
+        <button data-unpay="${p.code}" data-date="${p.date}" style="font-size:11px;font-weight:800;color:var(--danger);margin-top:4px">تراجع</button></div>
+    </div>`).join('');
+}
+
+/* ---------- weekly summary ---------- */
+function weekSummary() {
+  if (!DATA) return null;
+  const hid = hiddenKeys(), pk = paidKeys();
+  const late = (DATA.overdue || []).filter(r => !hid.has(instKey(r.code, r.date)) && !pk.has(instKey(r.code, r.date)));
+  const rated = (DATA.officers || []).filter(o => o.collection_rate != null).sort((x, y) => x.collection_rate - y.collection_rate);
+  const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate() - 7);
+  const snaps = snapsLocal().filter(s => s.date >= iso(weekAgo));
+  const paidWeek = paidList().filter(p => (p.at || '').slice(0, 10) >= iso(weekAgo));
+  return {
+    late, lateAmount: late.reduce((s, r) => s + (r.amount || 0), 0),
+    worst: rated[0] || null, best: rated[rated.length - 1] || null,
+    rate: (DATA.totals || {}).collection_rate || null,
+    snaps, paidWeek,
+    promises: promisesDue().length
+  };
+}
+function renderWeek() {
+  const el = $('#weekBody');
+  if (!el) return;
+  const w = weekSummary();
+  if (!w) { el.innerHTML = emptyHTML('البيانات لسه مش متاحة'); return; }
+  const rateNow = w.rate ? w.rate.pct : null;
+  const rateThen = w.snaps.length > 1 ? w.snaps[0].pct : null;
+  const diff = (rateNow != null && rateThen != null) ? rateNow - rateThen : null;
+  const card = (lab, val, sub, color) => `<div class="card" style="padding:12px;margin-bottom:10px">
+      <div class="lab" style="font-size:11px;color:var(--muted);font-weight:800">${lab}</div>
+      <div class="num" style="font-size:22px;font-weight:800;margin-top:4px${color ? ';color:' + color : ''}">${val}</div>
+      <div class="sub" style="font-size:11.5px;margin-top:2px">${sub}</div></div>`;
+  el.innerHTML = `
+    <div class="card kpi wide" style="margin-bottom:10px">
+      <div class="lab"><span class="dot" style="background:var(--brand-2)"></span>ملخص الأسبوع</div>
+      <div class="sub">آخر 7 أيام — حتى ${new Date().toLocaleDateString('ar-EG', { day: '2-digit', month: '2-digit' })}</div>
+    </div>
+    ${card('نسبة السداد دلوقتي', rateNow != null ? rateNow.toFixed(1) + '%' : '—',
+      diff != null ? `الفرق عن أول الأسبوع ${diff >= 0 ? '▲' : '▼'} ${Math.abs(diff).toFixed(1)} نقطة` : 'مفيش لقطات كفاية للمقارنة', rateNow != null && diff != null ? (diff >= 0 ? 'var(--ok)' : 'var(--danger)') : '')}
+    ${card('المتأخرات', `${fmt(w.late.length)} قسط`, `${fmt(w.lateAmount)} ج.م`, w.late.length ? 'var(--danger)' : '')}
+    ${card('دفعات سجلتها', `${fmt(w.paidWeek.length)} دفعة`, `${fmt(w.paidWeek.reduce((s, p) => s + (p.amount || 0), 0))} ج.م`)}
+    ${card('وعود مستحقة', `${fmt(w.promises)} وعد`, w.promises ? 'معادها النهاردة أو فات' : 'مفيش وعود مستحقة')}
+    ${w.best ? card('أفضل أخصائي', w.best.name.split('(')[0], `${w.best.collection_rate.toFixed(1)}% تحصيل`, 'var(--ok)') : ''}
+    ${w.worst ? card('أضعف أخصائي', w.worst.name.split('(')[0], `${w.worst.collection_rate.toFixed(1)}% تحصيل — محتاج متابعة`, 'var(--danger)') : ''}`;
+}
+function weekNotify() {
+  try {
+    if (!morningOn() || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    if (new Date().getDay() !== 4) return;              // Thursday
+    const today = iso(new Date());
+    if (localStorage.getItem('aman_week_notified') === today) return;
+    const w = weekSummary();
+    if (!w) return;
+    const body = `${fmt(w.late.length)} قسط متأخر · ${fmt(w.lateAmount)} ج.م${w.worst ? ' · أضعف أخصائي: ' + w.worst.name.split('(')[0] : ''}`;
+    navigator.serviceWorker.ready.then(reg => reg.showNotification('ملخص الأسبوع — مساعد أمان', { body, icon: './icons/icon-192-v2.png', dir: 'rtl', lang: 'ar', tag: 'aman-week' }))
+      .then(() => localStorage.setItem('aman_week_notified', today)).catch(() => {});
+  } catch (e) {}
+}
+
+/* ---------- installment calculator ---------- */
+function calcRate() { const v = parseFloat(localStorage.getItem('aman_calc_rate') || ''); return isFinite(v) ? v : null; }
+function renderCalc() {
+  const el = $('#calcBody');
+  if (!el) return;
+  const rate = calcRate();
+  el.innerHTML = `
+    <div class="card" style="padding:12px;margin-bottom:10px">
+      <div class="reqfield" style="margin-bottom:9px"><label>مبلغ التمويل (ج.م)</label>
+        <input id="calcAmount" type="number" inputmode="numeric" placeholder="10000" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:14px"></div>
+      <div class="reqfield" style="margin-bottom:9px"><label>المدة (شهور)</label>
+        <input id="calcMonths" type="number" inputmode="numeric" placeholder="12" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:14px"></div>
+      <div class="reqfield" style="margin-bottom:9px"><label>نسبة التمويل الإسلامي % (من ALTS)</label>
+        <input id="calcRate" type="number" inputmode="decimal" value="${rate != null ? rate : ''}" placeholder="اكتبها من منصة التمويل الإسلامي" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:14px"></div>
+      <button id="calcGo" style="width:100%;background:var(--brand);color:#fff;font-weight:800;padding:12px;border-radius:11px">احسب القسط</button>
+      <div style="font-size:10.5px;color:var(--muted);font-weight:700;margin-top:8px">النسبة بتتحفظ على التليفون بعد أول مرة. الحساب تقديري — التأكيد النهائي من البوابة.</div>
+    </div>
+    <div id="calcOut"></div>`;
+  const go = () => {
+    const amount = parseFloat(($('#calcAmount') || {}).value || '');
+    const months = parseInt(($('#calcMonths') || {}).value || '', 10);
+    const r = parseFloat(($('#calcRate') || {}).value || '');
+    const out = $('#calcOut');
+    if (!isFinite(amount) || !months || months < 1) { out.innerHTML = emptyHTML('اكتب المبلغ والمدة'); return; }
+    if (!isFinite(r)) { out.innerHTML = emptyHTML('النسبة مش معروفة — اكتبها من منصة التمويل الإسلامي'); return; }
+    localStorage.setItem('aman_calc_rate', String(r));
+    const profit = amount * (r / 100);
+    const total = amount + profit;
+    const inst = total / months;
+    out.innerHTML = `<div class="card kpi wide">
+      <div class="lab"><span class="dot" style="background:var(--brand-2)"></span>القسط الشهري التقديري</div>
+      <div class="val num">${fmt(inst)} <small>ج.م</small></div>
+      <div class="sub">إجمالي ${fmt(total)} ج.م · ربح ${fmt(profit)} ج.م على ${fmt(amount)} ج.م لمدة ${fmt(months)} شهر</div>
+    </div>`;
+  };
+  $('#calcGo').addEventListener('click', go);
 }
 
 function renderHidden() {
@@ -1066,6 +1236,12 @@ function openClient(key, noPush) {
         ${n.note ? `<div style="font-size:12px;font-weight:700;color:var(--ok);margin-top:8px">المعاد: ${n.note}</div>` : ''}
       </div>`;
     })()}
+    <div style="display:flex;gap:8px;margin-bottom:6px">
+      ${isPaid(c.code || key, noteDate)
+        ? `<button data-unpay="${c.code || key}" data-date="${noteDate}" style="flex:1;background:#f0f4f1;color:var(--ink);font-weight:800;padding:11px;border-radius:12px">مسجل مدفوع — تراجع</button>`
+        : `<button data-pay="${c.code || key}" data-name="${(c.name || '').replace(/"/g, '&quot;')}" data-date="${noteDate}" data-amt="${(info.monthRows[0] && info.monthRows[0].amount) || info.instAmount || 0}" style="flex:1;background:var(--brand);color:#fff;font-weight:800;padding:11px;border-radius:12px">تم الدفع</button>`}
+    </div>
+    <div style="font-size:10.5px;color:var(--muted);font-weight:700;margin-bottom:10px">التسجيل هنا في التطبيق بس — مش بيعدّل البوابة.</div>
     <div id="stmtBox" hidden style="padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px"></div>
     <div style="font-weight:800;font-size:13px;margin:6px 0">الأقساط المستحقة</div>
     ${dueBlock}
@@ -1216,6 +1392,9 @@ function go(s, noPush) {
   if (s === 'hidden') safe(renderHidden);
   if (s === 'req') { safe(loadRequests); safe(() => setReqTab(REQ_KIND)); }
   if (s === 'score') safe(renderScore);
+  if (s === 'week') safe(renderWeek);
+  if (s === 'paid') safe(renderPaidScreen);
+  if (s === 'calc') safe(renderCalc);
   if (s === 'promises') safe(renderPromises);
   if (s === 'report') { REP_OFF = ''; const s0 = $('#repOfficer'); if (s0) s0.selectedIndex = 0; safe(renderReport); }
   if (s === 'more') safe(paintMorning);
@@ -1262,6 +1441,10 @@ document.addEventListener('click', e => {
     openClient(code, true);
     return;
   }
+  const pay = e.target.closest('[data-pay]');
+  if (pay) { safe(() => markPaid(pay.dataset.pay, pay.dataset.name, pay.dataset.date, +pay.dataset.amt || 0)); setTimeout(() => { if (!$('#sheet').hidden) closeSheet(); }, 250); return; }
+  const unpay = e.target.closest('[data-unpay]');
+  if (unpay) { safe(() => unmarkPaid(unpay.dataset.unpay, unpay.dataset.date)); setTimeout(() => { if (!$('#sheet').hidden) closeSheet(); }, 250); return; }
   const st = e.target.closest('[data-stmt]');
   if (st) { showStatement(); return; }
   const hd = e.target.closest('[data-hide]');
@@ -1296,7 +1479,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 62'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 64'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1364,7 +1547,7 @@ $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#c
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=62', { updateViaCache: 'none' }).then(reg => {
+    navigator.serviceWorker.register('./sw.js?v=64', { updateViaCache: 'none' }).then(reg => {
       try { reg.update(); } catch (e) {}
       setInterval(() => { try { reg.update(); } catch (e) {} }, 30 * 60 * 1000);
       document.addEventListener('visibilitychange', () => {
