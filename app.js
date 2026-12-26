@@ -365,8 +365,10 @@ function render() {
     </button>` + hbHtml;
   }
   hbHtml = offlineStrip() + hbHtml;
-  ensureHome().innerHTML = hbHtml;
-
+  const host = ensureHome().querySelector('#homeBoxes');
+  if (host) host.innerHTML = hbHtml;
+  const hq = ($('#homeSearchInput') || {}).value || '';
+  if (hq) safe(() => homeSearch(hq));
   safe(renderDues);
   safe(renderHidden);
   safe(renderOfficers);
@@ -1032,6 +1034,27 @@ function renderCalc() {
   };
   $('#calcGo').addEventListener('click', go);
 }
+function homeSearch(q) {
+  const box = $('#homeResults');
+  if (!box) return;
+  const v = (q || '').trim();
+  if (!v) { box.innerHTML = ''; return; }
+  const nv = norm(v);
+  const list = (DATA.clients || []).filter(c =>
+    norm(c.name).includes(nv) || (c.code || '').includes(v) || (c.phone || '').includes(v)
+  ).slice(0, 20);
+  box.innerHTML = list.length ? `<div class="rows" style="margin-bottom:12px">${list.map(c => `
+    <div class="row" data-client="${c.code || c.name}" style="cursor:pointer">
+      <div class="av">${initials(c.name)}</div>
+      <div class="mid"><div class="nm">${c.name}</div>
+        <div class="mt"><span class="num">${c.code || ''}</span>${c.officer ? ' · ' + c.officer.split('(')[0] : ''}</div></div>
+      <div class="end"><div class="amt num">${fmt(c.balance)} <small>ج.م</small></div></div>
+    </div>`).join('')}</div>` : emptyHTML('مفيش نتايج');
+}
+document.addEventListener('input', e => {
+  if (e.target && e.target.id === 'homeSearchInput') safe(() => homeSearch(e.target.value));
+});
+
 function renderHidden() {
   const l = hiddenList();
   const el = $('#hiddenList');
@@ -1502,7 +1525,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 71'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 73'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1570,7 +1593,7 @@ $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#c
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=71', { updateViaCache: 'none' }).then(reg => {
+    navigator.serviceWorker.register('./sw.js?v=73', { updateViaCache: 'none' }).then(reg => {
       try { reg.update(); } catch (e) {}
       setInterval(() => { try { reg.update(); } catch (e) {} }, 30 * 60 * 1000);
       document.addEventListener('visibilitychange', () => {
