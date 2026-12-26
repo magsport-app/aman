@@ -365,17 +365,10 @@ function render() {
     </button>` + hbHtml;
   }
   hbHtml = offlineStrip() + hbHtml;
-  const homeEl = ensureHome();
-  let body = homeEl.querySelector('#homeBody');
-  if (!body) { homeEl.innerHTML = '<div id="homeBody"></div>'; body = homeEl.querySelector('#homeBody'); }
-  const keepQ = ($('#homeSearchInput') || {}).value || '';
-  body.innerHTML = `<div class="searchbox" style="margin-bottom:12px">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="homeSearchInput" placeholder="ابحث باسم العميل أو الكود أو الموبايل" autocomplete="off" inputmode="search" value="${keepQ.replace(/"/g, '&quot;')}">
-    </div>
-    <div id="homeResults"></div>` + hbHtml;
-  safe(() => { if (keepQ) homeSearch(keepQ); });
-
+  const host = ensureHome().querySelector('#homeBoxes');
+  if (host) host.innerHTML = hbHtml;
+  const hq = ($('#homeSearchInput') || {}).value || '';
+  if (hq) safe(() => homeSearch(hq));
   safe(renderDues);
   safe(renderHidden);
   safe(renderOfficers);
@@ -1532,7 +1525,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 72'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 73'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1600,7 +1593,7 @@ $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#c
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=72', { updateViaCache: 'none' }).then(reg => {
+    navigator.serviceWorker.register('./sw.js?v=73', { updateViaCache: 'none' }).then(reg => {
       try { reg.update(); } catch (e) {}
       setInterval(() => { try { reg.update(); } catch (e) {} }, 30 * 60 * 1000);
       document.addEventListener('visibilitychange', () => {
