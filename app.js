@@ -85,7 +85,7 @@ function showGate(err) {
 function setBusy(on) {
   const bar = $('#refreshBar');
   if (bar) bar.hidden = !on;
-  if (on) { const c = $('#chipUpdated'); if (c) c.innerHTML = '<i></i><span>بيتم التحديث…</span>'; }
+  if (on) { const c = $('#chipUpdated'); if (c) c.innerHTML = '<i></i><span>بيتم التحديث…</span><svg class="chiprf spinrf" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>'; }
 }
 function chipState() {
   const el = $('#chipUpdated');
@@ -94,7 +94,7 @@ function chipState() {
   const stale = ageMin > 60;
   el.classList.toggle('stale', stale);
   el.classList.toggle('fresh', !stale);
-  el.innerHTML = `<i></i><span>آخر تحديث ${relTime(DATA.generated_at)}${stale ? ' · قديمة' : ''}</span>`;
+  el.innerHTML = `<i></i><span>آخر تحديث ${relTime(DATA.generated_at)}${stale ? ' · قديمة' : ''}</span><svg class="chiprf" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>`;
 }
 async function loadData(force) {
   const base = API.replace(/\/$/, '');
@@ -1059,7 +1059,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=43').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=44').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
