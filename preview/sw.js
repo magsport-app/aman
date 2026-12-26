@@ -1,4 +1,4 @@
-const CACHE = 'aman-preview-v32';
+const CACHE = 'aman-preview-v33';
 const SHELL = ['./', './index.html', './app.js', './manifest-v2.webmanifest',
   './fonts/Cairo-400.ttf', './fonts/Cairo-600.ttf', './fonts/Cairo-700.ttf', './fonts/Cairo-800.ttf',
   './icons/icon-192-v2.png', './icons/icon-512-v2.png', './icons/maskable-192-v2.png', './icons/maskable-512-v2.png', './icons/apple-touch-icon-v2.png', './icons/favicon-32-v2.png', './icons/header-logo.png'];
