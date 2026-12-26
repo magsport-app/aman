@@ -382,6 +382,12 @@ if ('serviceWorker' in navigator) {
 /* deep links: #dues/range , #search/محمد */
 function applyHash() {
   const qs = new URLSearchParams(location.search);
+  const clParam0 = qs.get('client');
+  if (clParam0) {
+    PENDING = { kind: 'client', v: clParam0 };
+    if (DATA) { go('search'); openClient(clParam0); }
+    setTimeout(() => { try { go('search'); openClient(clParam0); } catch (e) { toast('خطأ: ' + e.message); } }, 2500);
+  }
   const h = qs.get('s') || decodeURIComponent(location.hash.replace(/^#/, ''));
   if (!h) return;
   const [s, ...rest0] = h.split('/');
