@@ -158,6 +158,13 @@ function ensureShell() {
       <button class="reqbtn primary" data-req="تكويد عميل">تكويد عميل</button>
       <button class="reqbtn" data-req="رفع مرفقات">رفع مرفقات</button>
     </div>
+    <div class="card" id="codePanel" style="padding:12px;margin-bottom:10px">
+      <div style="font-weight:800;font-size:13px;margin-bottom:9px">تكويد عميل — البيانات المطلوبة</div>
+      <div class="reqrow"><span class="reqnum">1</span><div class="reqfield"><label>صورة البطاقة — وش</label><input id="codeIdFront" type="file" accept="image/*" capture="environment"></div></div>
+      <div class="reqrow"><span class="reqnum">2</span><div class="reqfield"><label>صورة البطاقة — ضهر</label><input id="codeIdBack" type="file" accept="image/*" capture="environment"></div></div>
+      <div class="reqrow"><span class="reqnum">3</span><div class="reqfield"><label>رقم الموبايل</label><input id="codePhone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx"></div></div>
+      <div class="reqrow"><span class="reqnum">4</span><div class="reqfield"><label>العنوان التفصيلي</label><input id="codeAddress" type="text"></div></div>
+    </div>
     <div class="card" style="padding:12px">
       <textarea id="reqText" rows="4" style="width:100%;border:1px solid var(--line);border-radius:12px;padding:11px;font-family:inherit;font-size:13.5px"></textarea>
       <div style="display:flex;align-items:center;gap:8px;margin-top:9px">
@@ -860,7 +867,7 @@ function renderSearch(q) {
 function go(s) {
   $$('.screen').forEach(x => x.classList.toggle('on', x.id === 's-' + s));
   if (s === 'hidden') safe(renderHidden);
-  if (s === 'req') safe(loadRequests);
+  if (s === 'req') { safe(loadRequests); const cp = $('#codePanel'); if (cp) cp.hidden = false; }
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -989,7 +996,7 @@ $('#reqFiles') && $('#reqFiles').addEventListener('change', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=32').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=33').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
