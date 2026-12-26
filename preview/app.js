@@ -364,6 +364,7 @@ function render() {
   safe(renderOfficers);
   if (PENDING) { const p = PENDING; PENDING = null; try { if (p.kind === 'officer') openOfficer(p.v); else { go('search'); openClient(p.v); } } catch (e) { toast('خطأ: ' + e.message); } }
   safe(() => renderSearch(($('#clientSearch') || {}).value || ''));
+  safe(() => morningNotify(false));
 }
 
 function emptyHTML(txt) {
@@ -766,7 +767,7 @@ function renderReport() {
   }
   const rows = reportRows();
   const total = rows.reduce((s, r) => s + (r.amount || 0), 0);
-  const title = REP_OFF ? 'متأخرات ' + REP_OFF : 'متأخرات فرع ' + (DATA.branch || '');
+  const title = REP_OFF ? 'متأخرات ' + REP_OFF : 'متأخرات ' + (DATA.branch || 'الفرع');
   $('#repBranch').classList.toggle('primary', !REP_OFF);
   $('#repPick').classList.toggle('primary', !!REP_OFF);
   if (sel) sel.style.display = REP_OFF ? 'block' : 'none';
@@ -788,6 +789,51 @@ function reportWhatsApp() {
   const more = rows.length > 30 ? `\n… و${rows.length - 30} عميل كمان` : '';
   const url = 'https://wa.me/?text=' + encodeURIComponent(head + body + more);
   window.open(url, '_blank', 'noopener');
+}
+
+
+/* ---------- morning notification ---------- */
+function morningOn() { return localStorage.getItem('aman_morning_on') === '1'; }
+function paintMorning() {
+  const el = $('#morningState');
+  if (!el) return;
+  const perm = (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported';
+  el.textContent = morningOn() && perm === 'granted' ? 'مفعّل — كل يوم الصبح' : (perm === 'denied' ? 'التنبيهات مرفوضة من إعدادات الموقع' : 'اضغط للتفعيل');
+}
+async function enableMorning() {
+  if (typeof Notification === 'undefined' || !('serviceWorker' in navigator)) { toast('التنبيهات مش مدعومة على المتصفح ده'); return; }
+  if (morningOn() && Notification.permission === 'granted') {
+    localStorage.removeItem('aman_morning_on');
+    paintMorning();
+    toast('اتوقف التنبيه الصباحي');
+    return;
+  }
+  let perm = Notification.permission;
+  if (perm !== 'granted') perm = await Notification.requestPermission();
+  if (perm !== 'granted') { paintMorning(); toast('من غير إذن التنبيهات مش هتشتغل'); return; }
+  localStorage.setItem('aman_morning_on', '1');
+  paintMorning();
+  toast('اتفعّل التنبيه الصباحي');
+  morningNotify(true);
+}
+async function morningNotify(force) {
+  if (!morningOn()) return;
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  if (!DATA) return;
+  const today = iso(new Date());
+  if (!force && localStorage.getItem('aman_morning_date') === today) return;
+  if (!force && new Date().getHours() < 7) return;
+  const ov = (DATA.overdue || []);
+  const amount = ov.reduce((s, r) => s + (r.amount || 0), 0);
+  const pr = promisesDue().length;
+  const body = ov.length ? `${fmt(ov.length)} قسط متأخر بإجمالي ${fmt(amount)} ج.م${pr ? ' · ' + fmt(pr) + ' وعد مستحق' : ''}` : 'مفيش متأخرات النهاردة';
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification('مساعد أمان — متأخرات النهاردة', { body, icon: './icons/icon-192-v2.png', badge: './icons/favicon-32-v2.png', dir: 'rtl', lang: 'ar', tag: 'aman-morning', data: { url: './' } });
+    localStorage.setItem('aman_morning_date', today);
+  } catch (e) {
+    try { new Notification('مساعد أمان — متأخرات النهاردة', { body, dir: 'rtl' }); localStorage.setItem('aman_morning_date', today); } catch (e2) {}
+  }
 }
 
 function renderHidden() {
@@ -1106,6 +1152,7 @@ function go(s, noPush) {
   if (s === 'score') safe(renderScore);
   if (s === 'promises') safe(renderPromises);
   if (s === 'report') safe(renderReport);
+  if (s === 'more') safe(paintMorning);
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
   window.scrollTo({ top: 0, behavior: 'instant' });
   if (!noPush) navTo(s);
@@ -1176,6 +1223,7 @@ $('#repPick').addEventListener('click', () => { REP_OFF = $('#repOfficer').value
 $('#repOfficer').addEventListener('change', () => { REP_OFF = $('#repOfficer').value || ''; safe(renderReport); });
 $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
+$('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
 $('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط'));
 $('#ocBack').addEventListener('click', () => go('off'));
@@ -1244,7 +1292,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#chipUpdated').classList.contains('busy')) return; refreshNow(); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=58').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=59').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
