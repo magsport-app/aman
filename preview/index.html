@@ -51,8 +51,8 @@ header.app{
 .hrow{display:flex;align-items:center;gap:8px}
 .hmeta{display:flex;flex-direction:column;align-items:center;gap:5px}
 .chipnote{font-size:10.5px;opacity:.62;font-weight:700;letter-spacing:.1px;margin-inline-start:2px}
-.hact{display:flex;align-items:center;gap:6px;margin-inline-start:auto}
-.hbtn2{width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18);display:grid;place-items:center;color:#fff}
+.hact{display:flex;align-items:center;gap:6px}
+.hbtn2{flex:0 0 auto;width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18);display:grid;place-items:center;color:#fff}
 .hbtn2 svg{width:17px;height:17px}
 .hbtn2:active{transform:scale(.95)}
 .chip{cursor:pointer}
@@ -239,8 +239,6 @@ nav.tabs button.on .dotnav{opacity:1}
   <div class="hrow">
     <div class="hlogo"><img src="./icons/header-logo.png" alt="أمان"></div>
     <div class="htitle"><b>مساعد أمان</b> <span>— <span id="branchName">فرع سيدى غازى</span></span></div>
-  </div>
-  <div class="hact">
     <button class="hbtn2" data-goto="more" aria-label="المزيد">
       <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>
     </button>
