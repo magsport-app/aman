@@ -165,17 +165,22 @@ function ensureShell() {
 
 
 /* ---------- locally hidden clients (display only, phone-side) ---------- */
+try {
+  localStorage.removeItem('aman_hidden');
+  localStorage.removeItem('aman_notes');
+  localStorage.removeItem('aman_notes_queue');
+} catch (e) {}
 function hiddenList() {
-  try { const v = JSON.parse(localStorage.getItem('aman_hidden') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+  try { const v = JSON.parse(localStorage.getItem('aman_hidden_v2') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
 }
 const instKey = (code, date) => code + '|' + date;
-function notesList() { try { const v = JSON.parse(localStorage.getItem('aman_notes') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function notesList() { try { const v = JSON.parse(localStorage.getItem('aman_notes_v2') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 function getNote(code, date) { return notesList().find(x => instKey(x.code, x.date) === instKey(code, date)) || null; }
 function setNote(code, date, promise, text) {
   if (!code || !date) return;
   const l = notesList().filter(x => instKey(x.code, x.date) !== instKey(code, date));
   if (promise || text) l.push({ code, date, promise: promise || '', note: text || '', at: new Date().toISOString() });
-  localStorage.setItem('aman_notes', JSON.stringify(l));
+  localStorage.setItem('aman_notes_v2', JSON.stringify(l));
 }
 const notesUrl = () => API.replace(/\/$/, '') + '/notes';
 async function syncNotes() {
@@ -191,7 +196,7 @@ async function syncNotes() {
       if (!n.code || !date) return;
       map.set(instKey(n.code, date), { code: n.code, date, promise: n.promise || '', note: n.note || '', month: n.month || date.slice(0, 7), updated_at: n.updated_at || '' });
     });
-    localStorage.setItem('aman_notes', JSON.stringify([...map.values()]));
+    localStorage.setItem('aman_notes_v2', JSON.stringify([...map.values()]));
     return true;
   } catch (e) { return false; }
 }
@@ -203,19 +208,19 @@ async function pushNote(p, queueOnFail) {
     return true;
   } catch (e) {
     if (queueOnFail !== false) {
-      const q = JSON.parse(localStorage.getItem('aman_notes_queue') || '[]');
+      const q = JSON.parse(localStorage.getItem('aman_notes_queue_v2') || '[]');
       q.push(p);
-      localStorage.setItem('aman_notes_queue', JSON.stringify(q));
+      localStorage.setItem('aman_notes_queue_v2', JSON.stringify(q));
     }
     return false;
   }
 }
 async function flushNotes() {
-  const q = JSON.parse(localStorage.getItem('aman_notes_queue') || '[]');
+  const q = JSON.parse(localStorage.getItem('aman_notes_queue_v2') || '[]');
   if (!q.length) return 0;
   const left = [];
   for (const p of q) { const ok = await pushNote(p, false); if (!ok) left.push(p); }
-  localStorage.setItem('aman_notes_queue', JSON.stringify(left));
+  localStorage.setItem('aman_notes_queue_v2', JSON.stringify(left));
   return q.length - left.length;
 }
 function noteBadge(n) {
@@ -236,10 +241,12 @@ function hideInstallment(code, name, date, amount) {
   if (!code || !date) return;
   const l = hiddenList().filter(x => instKey(x.code, x.date) !== instKey(code, date));
   l.push({ code, name: name || '', date, amount: amount || 0, at: new Date().toISOString() });
-  localStorage.setItem('aman_hidden', JSON.stringify(l));
+  localStorage.setItem('aman_hidden_v2', JSON.stringify(l));
+  safe(() => { if (DATA) render(); });
 }
 function unhideInstallment(code, date) {
-  localStorage.setItem('aman_hidden', JSON.stringify(hiddenList().filter(x => instKey(x.code, x.date) !== instKey(code, date))));
+  localStorage.setItem('aman_hidden_v2', JSON.stringify(hiddenList().filter(x => instKey(x.code, x.date) !== instKey(code, date))));
+  safe(() => { if (DATA) render(); });
 }
 
 function render() {
@@ -252,7 +259,9 @@ function render() {
 
   /* home — six boxes, two per row, each tapping through to its section */
   const today = (DATA.due || []).filter(x => x.date === iso(new Date()));
-  const late = (DATA.overdue || []);
+  const _hid = hiddenKeys();
+  const late = (DATA.overdue || []).filter(x => !_hid.has(instKey(x.code, x.date)));
+  const lateAmount = late.reduce((s, x) => s + (x.amount || 0), 0);
   const out = t.outstanding || null;
   const offs = (DATA.officers || []).slice().sort((x, y) => (y.outstanding || 0) - (x.outstanding || 0));
   const mtd = t.mtd_disbursed || null;
@@ -275,7 +284,7 @@ function render() {
   hbHtml += box({
     goto: 'dues', tab: 'late', dot: 'var(--danger)', label: 'المتأخرات',
     val: `${fmt(late.length)} <small>قسط</small>`,
-    sub: late.length ? money(t.overdue?.amount ?? 0) : 'مفيش متأخرات',
+    sub: late.length ? money(lateAmount) : 'مفيش متأخرات',
     foot: 'المتأخرات'
   });
   if (out) hbHtml += box({
@@ -1050,7 +1059,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=39').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=43').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
