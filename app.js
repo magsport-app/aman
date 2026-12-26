@@ -294,7 +294,7 @@ function renderProd() {
   $('#prodTop').innerHTML = mtd ? `<div class="card kpi wide">
       <div class="lab"><span class="dot" style="background:var(--brand-2)"></span>صرف الفرع الشهر الحالي</div>
       <div class="val num">${fmt(mtd.amount)} <small>ج.م</small></div>
-      <div class="sub">${fmt(mtd.count)} تمويل · ${fmt(prod.length)} من ${fmt((DATA.officers || []).length)} محفظة ليها بيانات صرف</div>
+      <div class="sub">${fmt(mtd.count)} تمويل — إجمالي الفرع الشهر الحالي · ${fmt(prod.length)} أخصائي صرفوا</div>
     </div>` : '';
   $('#prodList').innerHTML = prod.length ? prod.map(o => `
     <div class="offcard" style="padding:12px 14px">
