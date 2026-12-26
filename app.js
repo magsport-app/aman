@@ -22,6 +22,8 @@ function toast(msg) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2200);
 }
 function iso(d) { return d.toISOString().slice(0, 10); }
+const dmy = s => { if (!s) return ''; const p = s.split('-'); return p[2] + '/' + p[1]; };
+const monthName = s => { try { return new Date(s + 'T00:00:00').toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' }); } catch (e) { return ''; } };
 function parseD(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
 function dayLabel(s) {
   const d = parseD(s), today = new Date(); today.setHours(0, 0, 0, 0);
@@ -847,7 +849,7 @@ $('#moreInstall').addEventListener('click', async () => {
 /* service worker */
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=19').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=20').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
