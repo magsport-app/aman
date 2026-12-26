@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-26.30';
+const BUILD = '2026-12-26.32';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -90,7 +90,15 @@ function scopeFor(d, v) {
   const dt = due.filter(x => x.date === today);
   const sum = (a, k) => a.reduce((t, x) => t + (x[k] || 0), 0);
   const outAmount = clients.reduce((t, c) => t + (c.balance || 0), 0);
+  let insts = d.insts, instOffs = d.instOffs;
+  if (Array.isArray(d.insts) && Array.isArray(d.instOffs)) {
+    const idxKeep = d.instOffs.map((n, i) => officerMatch(n, v.n) ? i : -1).filter(i => i >= 0);
+    const keepSet = new Set(idxKeep);
+    insts = d.insts.filter(r => keepSet.has(r[4]));
+    instOffs = d.instOffs;
+  }
   return Object.assign({}, d, {
+    insts: insts, instOffs: instOffs,
     clients: clients, due: due, overdue: overdue, collected: collected, officers: officers,
     branch: (d.branch || 'الفرع') + ' · ' + shortName(v.n),
     viewer: { who: v.as, scope: v.n },
@@ -646,6 +654,46 @@ function setTab(t) {
   $$('#duesSeg button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   renderDues();
 }
+let DUES_FROM = (function () { try { return localStorage.getItem('aman_dues_from') || ''; } catch (e) { return ''; } })();
+let DUES_TO = (function () { try { return localStorage.getItem('aman_dues_to') || ''; } catch (e) { return ''; } })();
+function duesRangeOn() { return !!(DUES_FROM || DUES_TO); }
+function inDuesRange(d) {
+  if (!d) return true;
+  if (DUES_FROM && d < DUES_FROM) return false;
+  if (DUES_TO && d > DUES_TO) return false;
+  return true;
+}
+function allInsts() {
+  if (!DATA || !Array.isArray(DATA.insts)) return [];
+  const byCode = {};
+  (DATA.clients || []).forEach(c => { byCode[c.code] = c; });
+  const offs = DATA.instOffs || [];
+  return DATA.insts.map(r => {
+    const c = byCode[r[0]] || {};
+    return { code: r[0], name: c.name || r[0], phone: c.phone || '', officer: offs[r[4]] || c.officer || '', date: r[1], amount: r[2], days_late: r[3] };
+  });
+}
+function saveDuesRange() {
+  try { localStorage.setItem('aman_dues_from', DUES_FROM); localStorage.setItem('aman_dues_to', DUES_TO); } catch (e) {}
+}
+function duesRangeCard() {
+  const lab = duesRangeOn() ? `${DUES_FROM ? dmy(DUES_FROM) : 'الأول'} ← ${DUES_TO ? dmy(DUES_TO) : 'النهاردة'}` : 'كل المتأخرات';
+  const inp = 'width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-family:inherit;font-size:13px;font-weight:700;background:#fbfdfb;text-align:center';
+  const chip = (k, t) => `<button data-duesq="${k}" style="background:#eef6f2;color:#0b5d4b;border:1px solid #cfe3d9;border-radius:9px;padding:6px 10px;font-family:inherit;font-weight:800;font-size:11.5px">${t}</button>`;
+  return `<div class="card" style="padding:11px 13px;margin-bottom:10px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+      <div style="font-size:11.5px;color:var(--muted);font-weight:800">الفترة</div>
+      <div style="font-size:11px;font-weight:800;color:var(--brand)">${lab}</div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <label style="flex:1"><span style="font-size:10.5px;color:var(--muted);font-weight:800">من</span>
+        <input id="duesFrom" type="date" value="${DUES_FROM}" style="${inp}"></label>
+      <label style="flex:1"><span style="font-size:10.5px;color:var(--muted);font-weight:800">إلى</span>
+        <input id="duesTo" type="date" value="${DUES_TO}" style="${inp}"></label>
+    </div>
+    <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">${chip('today', 'النهاردة')}${chip('7', 'آخر ٧ أيام')}${chip('month', 'الشهر ده')}${chip('clear', 'مسح')}</div>
+  </div>`;
+}
 function renderDues() {
   if (!DATA) return;
   const q = ($('#duesSearch').value || '').trim();
@@ -663,17 +711,46 @@ function renderDues() {
     sections = Object.keys(g).sort().map(k => ({ label: dayLabel(k), rows: g[k] }));
   } else {
     const hid = hiddenKeys(), pk = paidKeys();
-    const past = (DATA.overdue || []).filter(x => !hid.has(instKey(x.code, x.date)) && !pk.has(instKey(x.code, x.date)))
+    if (duesRangeOn() && Array.isArray(DATA.insts) && DATA.insts.length) {
+      const rows = allInsts()
+        .filter(x => x.date && inDuesRange(x.date) && !hid.has(instKey(x.code, x.date)) && !pk.has(instKey(x.code, x.date)))
+        .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      const byDay = {};
+      rows.forEach(x => { (byDay[x.date] = byDay[x.date] || []).push(x); });
+      sections = Object.keys(byDay).sort().map(k => ({ label: dayLabel(k), rows: byDay[k] }));
+      const total = rows.reduce((t, x) => t + (x.amount || 0), 0);
+      summary = duesRangeCard() + `<div class="card" style="padding:11px 13px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+          <div><div style="font-size:11.5px;color:var(--muted);font-weight:800">أقساط الفترة المختارة</div>
+            <div class="num" style="font-weight:800;font-size:17px;margin-top:3px">${money(total)}</div></div>
+          <div class="num" style="font-weight:800;font-size:16px">${fmt(rows.length)} <small style="font-size:11px;color:var(--muted)">قسط</small></div>
+        </div>`;
+      if (q) sections = sections.map(sec => ({ label: sec.label, rows: sec.rows.filter(x => ((x.name || '') + ' ' + (x.officer || '') + ' ' + (x.phone || '')).includes(q)) })).filter(sec => sec.rows.length);
+      if (!sections.length) { $('#duesBody').innerHTML = summary + emptyHTML(q ? 'مفيش نتايج' : 'مفيش أقساط في الفترة دي'); return; }
+      let html = summary;
+      sections.forEach(sec => {
+        const rs = sec.rows;
+        const tot = rs.reduce((a, x) => a + (x.amount || 0), 0);
+        const byOff = {};
+        rs.forEach(x => { const o = x.officer || '—'; byOff[o] = (byOff[o] || 0) + (x.amount || 0); });
+        html += `<div class="daygrp"><div class="dayhead"><span class="d">${sec.label}</span><span class="t num">${rs.length} قسط · ${money(tot)}</span></div>
+          <div class="rows">${rs.map(r => rowHTML(r, true)).join('')}
+            <div class="offsum">${Object.entries(byOff).map(([o, v]) => `<span>&#x200F;${o} · <b class="num">${fmt(v)}</b></span>`).join('')}</div>
+          </div></div>`;
+      });
+      $('#duesBody').innerHTML = html;
+      return;
+    }
+    const past = (DATA.overdue || []).filter(x => !hid.has(instKey(x.code, x.date)) && !pk.has(instKey(x.code, x.date)) && inDuesRange(x.date))
       .sort((x, y) => (x.date || '').localeCompare(y.date || ''));
     const upcoming = (DATA.due || [])
-      .filter(x => x.date && x.date.slice(0, 7) === ym && x.date >= todayIso && !hid.has(instKey(x.code, x.date)))
+      .filter(x => x.date && x.date.slice(0, 7) === ym && x.date >= todayIso && !hid.has(instKey(x.code, x.date)) && inDuesRange(x.date))
       .sort((x, y) => x.date.localeCompare(y.date));
     if (past.length) sections.push({ label: 'فات معادها', rows: past });
     if (upcoming.length) sections.push({ label: 'لسه جاي', rows: upcoming });
     const all = past.concat(upcoming);
     const total = all.reduce((s, x) => s + (x.amount || 0), 0);
-    summary = `<div class="card" style="padding:11px 13px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px">
-        <div><div style="font-size:11.5px;color:var(--muted);font-weight:800">أقساط ${monthName(todayIso)} لسه متدفعتش</div>
+    summary = duesRangeCard() + `<div class="card" style="padding:11px 13px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <div><div style="font-size:11.5px;color:var(--muted);font-weight:800">${duesRangeOn() ? 'أقساط الفترة المختارة' : 'أقساط ' + monthName(todayIso) + ' لسه متدفعتش'}</div>
           <div class="num" style="font-weight:800;font-size:17px;margin-top:3px">${money(total)}</div></div>
         <div class="num" style="font-weight:800;font-size:16px">${fmt(all.length)} <small style="font-size:11px;color:var(--muted)">قسط</small></div>
       </div>`;
@@ -684,7 +761,7 @@ function renderDues() {
       .filter(s => s.rows.length);
   }
   if (!sections.length) {
-    const msg = q ? 'مفيش نتايج' : (tab === 'late' ? 'مفيش أقساط متبقية الشهر ده' : 'مفيش أقساط');
+    const msg = q ? 'مفيش نتايج' : (tab === 'late' ? (duesRangeOn() ? 'مفيش أقساط في الفترة دي' : 'مفيش أقساط متبقية الشهر ده') : 'مفيش أقساط');
     $('#duesBody').innerHTML = summary + emptyHTML(msg);
     return;
   }
@@ -1736,6 +1813,26 @@ $('#duesSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (b) setTab(b.dataset.tab);
 });
 $('#duesSearch').addEventListener('input', renderDues);
+document.addEventListener('change', e => {
+  if (e.target && (e.target.id === 'duesFrom' || e.target.id === 'duesTo')) {
+    DUES_FROM = ($('#duesFrom') || {}).value || '';
+    DUES_TO = ($('#duesTo') || {}).value || '';
+    saveDuesRange();
+    renderDues();
+  }
+});
+document.addEventListener('click', e => {
+  const q = e.target.closest('[data-duesq]');
+  if (!q) return;
+  const k = q.dataset.duesq;
+  const t = iso(new Date());
+  if (k === 'clear') { DUES_FROM = ''; DUES_TO = ''; }
+  else if (k === 'today') { DUES_FROM = t; DUES_TO = t; }
+  else if (k === '7') { const d = new Date(Date.now() - 6 * 86400000); DUES_FROM = iso(d); DUES_TO = t; }
+  else if (k === 'month') { DUES_FROM = t.slice(0, 8) + '01'; DUES_TO = t; }
+  saveDuesRange();
+  renderDues();
+});
 $('#clientSearch').addEventListener('input', e => renderSearch(e.target.value));
 document.addEventListener('click', e => {
   const oc = e.target.closest('[data-officer]');
@@ -1797,7 +1894,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 87'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 89'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1955,7 +2052,7 @@ $('#moreTestNotif') && $('#moreTestNotif').addEventListener('click', testNotif);
 $('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=87', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=89', { updateViaCache: 'none' }).catch(() => {});
   });
   let reloaded = false;
   // no forced reload: a new service worker takes over on the next open
