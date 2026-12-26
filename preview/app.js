@@ -505,6 +505,10 @@ function paintFileChips() {
   box.innerHTML = list.map(f => `<span class="chipf">${(f.type || '').startsWith('image/') ? 'IMG' : 'FILE'} ${(f.name || 'x').slice(0, 26)} · ${Math.max(1, Math.round(f.size / 1024))}k</span>`).join('');
   const info = $('#reqFilesInfo');
   if (info) info.textContent = '';
+  ['codeIdFront', 'codeIdBack'].forEach(id => {
+    const el = document.getElementById(id), nm = document.getElementById(id + 'Name');
+    if (nm) nm.textContent = el && el.files && el.files[0] ? 'تم اختيار: ' + el.files[0].name.slice(0, 30) : '';
+  });
 }
 function readFileB64(file) {
   return new Promise((res, rej) => {
@@ -1014,11 +1018,15 @@ $('#reqPick') && $('#reqPick').addEventListener('click', e => {
   if (f) { f.value = ''; f.click(); }
 });
 $('#reqFiles') && $('#reqFiles').addEventListener('change', e => { paintFileChips(); });
+document.addEventListener('click', e => {
+  const pf = e.target.closest('.pickf');
+  if (pf) { e.preventDefault(); const t = document.getElementById(pf.dataset.for); if (t) { t.value = ''; t.click(); } }
+});
 ['#codeIdFront', '#codeIdBack'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', paintFileChips); });
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=35').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=36').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
