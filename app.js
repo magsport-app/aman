@@ -14,8 +14,8 @@ const BUILD = '2026-12-26.21';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
-    if (localStorage.getItem('aman_reset_76') === '1') return;
-    localStorage.setItem('aman_reset_76', '1');
+    if (localStorage.getItem('aman_reset_77') === '1') return;
+    localStorage.setItem('aman_reset_77', '1');
     if ('serviceWorker' in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
       await Promise.all(regs.map(r => r.unregister().catch(() => {})));
@@ -145,6 +145,9 @@ async function loadData(force) {
     flushNotes();
     safe(pushSnapshot);
     safe(loadSnaps);
+    safe(loadPaid);
+    safe(weekNotify);
+    safe(() => morningNotify(false));
     return true;
   } catch (e) {
     const c = localStorage.getItem('aman_cache');
@@ -283,8 +286,14 @@ function unhideInstallment(code, date) {
   safe(() => { if (DATA) render(); });
 }
 
+let RENDERING = false;
 function render() {
   if (!DATA) return;
+  if (RENDERING) return;
+  RENDERING = true;
+  try { renderInner(); } finally { RENDERING = false; }
+}
+function renderInner() {
   const t = DATA.totals || {};
   chipState();
   $('#chipDemo').hidden = DATA.source !== 'demo';
@@ -375,9 +384,6 @@ function render() {
   safe(renderOfficers);
   if (PENDING) { const p = PENDING; PENDING = null; try { if (p.kind === 'officer') openOfficer(p.v); else { go('search'); openClient(p.v); } } catch (e) { toast('خطأ: ' + e.message); } }
   safe(() => renderSearch(($('#clientSearch') || {}).value || ''));
-  safe(() => morningNotify(false));
-  safe(weekNotify);
-  safe(loadPaid);
 }
 
 function emptyHTML(txt) {
@@ -902,7 +908,6 @@ async function loadPaid() {
       const local = paidList().filter(x => !x.synced);
       const merged = j.paid.map(x => ({ ...x, synced: 1 })).concat(local);
       localStorage.setItem('aman_paid', JSON.stringify(merged));
-      safe(render);
     }
   } catch (e) {}
 }
@@ -1526,7 +1531,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 76'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 77'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1594,7 +1599,7 @@ $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#c
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=76', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=77', { updateViaCache: 'none' }).catch(() => {});
   });
   let reloaded = false;
   // no forced reload: a new service worker takes over on the next open
