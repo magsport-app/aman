@@ -6,7 +6,7 @@ const money = n => fmt(n) + ' ج.م';
 const shortMoney = n => {
   if (n == null || isNaN(n)) return '—';
   const v = Math.abs(n);
-  if (v >= 1e6) return (n / 1e6).toFixed(v >= 1e7 ? 0 : 1) + ' مليون';
+  if (v >= 1e6) return (n / 1e6).toFixed(1) + ' مليون';
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
@@ -257,7 +257,7 @@ function renderProd() {
   const maxMtd = Math.max(1, ...prod.map(o => o.mtd_amount || 0));
   $('#prodTop').innerHTML = mtd ? `<div class="card kpi wide">
       <div class="lab"><span class="dot" style="background:var(--brand-2)"></span>صرف الفرع الشهر الحالي</div>
-      <div class="val num">${money(mtd.amount)} <small>ج.م</small></div>
+      <div class="val num">${fmt(mtd.amount)} <small>ج.م</small></div>
       <div class="sub">${fmt(mtd.count)} تمويل · ${fmt(prod.length)} من ${fmt((DATA.officers || []).length)} محفظة ليها بيانات صرف</div>
     </div>` : '';
   $('#prodList').innerHTML = prod.length ? prod.map(o => `
@@ -426,7 +426,7 @@ $('#moreInstall').addEventListener('click', async () => {
 
 /* service worker */
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=4').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=5').catch(() => {}));
 }
 
 /* deep links: #dues/range , #search/محمد */
