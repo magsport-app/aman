@@ -1483,7 +1483,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 65'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 66'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1551,7 +1551,7 @@ $('#chipUpdated').addEventListener('click', e => { e.preventDefault(); if ($('#c
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=65', { updateViaCache: 'none' }).then(reg => {
+    navigator.serviceWorker.register('./sw.js?v=66', { updateViaCache: 'none' }).then(reg => {
       try { reg.update(); } catch (e) {}
       setInterval(() => { try { reg.update(); } catch (e) {} }, 30 * 60 * 1000);
       document.addEventListener('visibilitychange', () => {
