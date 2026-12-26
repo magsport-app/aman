@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-26.22';
+const BUILD = '2026-12-26.23';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -117,7 +117,7 @@ function renderWhoGate() {
   const cur = GATE_SEL || '';
   let html = `<button class="whoitem${cur === MANAGER ? ' on' : ''}" data-who="${MANAGER}">
       <span class="whoav" style="background:#0b5d4b;color:#fff">م</span>
-      <span class="whotx"><b>محمد البشبيشي</b><small>${GATE_MODE === 'manager' ? 'كل الفرع' : 'مدير الفرع — كل الفرع (من غير كود)'}</small></span>
+      <span class="whotx"><b>محمد البشبيشي</b><small>${GATE_MODE === 'manager' ? 'كل الفرع' : 'مدير الفرع — بكوده'}</small></span>
       <span class="whock">✓</span></button>`;
   html += list.map(n => {
     const res = /مستقيل/.test(n);
@@ -133,12 +133,12 @@ function renderWhoGate() {
 function syncGateChrome() {
   const isMgrName = GATE_SEL === MANAGER || !GATE_SEL;
   const wrap = $('#whoCodeWrap');
-  if (wrap) wrap.hidden = (GATE_MODE === 'manager') || isMgrName;
+  if (wrap) wrap.hidden = (GATE_MODE === 'manager');
   const btn = $('#whoGo');
   if (btn) {
     btn.textContent = GATE_MODE === 'manager' ? (GATE_SEL === MANAGER ? 'افتح الفرع' : 'افتح المحفظة') : 'دخول';
     const code = (($('#whoCode') || {}).value || '').replace(/\D/g, '');
-    const ok = GATE_MODE === 'manager' ? !!GATE_SEL : (GATE_SEL === MANAGER ? true : code.length === 4);
+    const ok = GATE_MODE === 'manager' ? !!GATE_SEL : (!!GATE_SEL && code.length >= 4);
     btn.disabled = !ok;
     btn.style.opacity = ok ? '1' : '.55';
   }
@@ -185,15 +185,14 @@ function enter(name, as) {
 async function confirmWho() {
   if (!GATE_SEL) return;
   if (GATE_MODE === 'manager') { enter(GATE_SEL, 'manager'); return; }
-  if (GATE_SEL === MANAGER) { enter(MANAGER, 'manager'); return; }
   const code = (($('#whoCode') || {}).value || '').replace(/\D/g, '');
-  if (code.length !== 4) { whoErr('اكتب الكود 4 أرقام'); return; }
+  if (code.length < 4) { whoErr('اكتب الكود'); return; }
   const btn = $('#whoGo');
   if (btn) { btn.disabled = true; btn.textContent = 'بيتأكد…'; }
   try {
     const r = await fetch(API.replace(/\/$/, '') + '/verify' + (KEY ? '?k=' + encodeURIComponent(KEY) : ''), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: GATE_SEL, code: code }) });
     const j = await r.json().catch(() => ({}));
-    if (j && j.ok) { enter(GATE_SEL, 'officer'); return; }
+    if (j && j.ok) { enter(GATE_SEL, GATE_SEL === MANAGER ? 'manager' : 'officer'); return; }
     whoErr(j && j.error === 'no_code' ? 'الاسم ده لسه من غير كود — كلّم المدير' : 'الكود غلط — جرّب تاني');
   } catch (e) { whoErr('مفيش اتصال — جرّب تاني'); }
   if (btn) { btn.disabled = false; btn.textContent = 'دخول'; }
@@ -230,8 +229,16 @@ async function renderCodes() {
   const names = gateOfficers();
   const map = CODES || {};
   const missing = names.filter(n => !map[n]);
+  const mgrCode = map[MANAGER] || '';
   const sub = $('#codesSub');
   if (sub) sub.textContent = names.length ? (missing.length ? `${fmt(names.length)} أخصائي · ${fmt(missing.length)} لسه من غير كود` : `${fmt(names.length)} أخصائي — كلهم عندهم أكواد`) : 'قائمة الأخصائيين مش متاحة';
+  const mgrRow = `<div class="row" style="cursor:default;background:#f4f9f6">
+      <div class="av" style="background:#0b5d4b;color:#fff">م</div>
+      <div class="mid"><div class="nm">محمد البشبيشي</div>
+        <div class="mt"><span class="num" style="font-size:17px;font-weight:900;letter-spacing:4px">${mgrCode || '—'}</span></div>
+        <div class="mt"><span>كود المدير — بيفتح الفرع كله</span></div></div>
+      <div class="end">${mgrCode ? `<button class="mini" data-copy-code="${MANAGER}" style="background:#eef6f2;color:#0b5d4b;border:1px solid #cfe3d9;border-radius:9px;padding:6px 10px;font-family:inherit;font-weight:800;font-size:11.5px">نسخ</button>` : ''}</div>
+    </div>`;
   const rows = names.map(n => {
     const c = map[n] || '';
     return `<div class="row" style="cursor:default">
@@ -244,7 +251,7 @@ async function renderCodes() {
   el.innerHTML = `<div style="display:flex;gap:8px;margin-bottom:10px">
       <button id="codesGen" style="flex:1;background:var(--brand);color:#fff;font-weight:800;padding:11px;border-radius:11px;font-family:inherit">${missing.length ? 'توليد الأكواد الناقصة' : 'إعادة توليد الكل'}</button>
     </div>
-    <div class="rows">${rows || ''}</div>
+    <div class="rows">${mgrRow}${rows || ''}</div>
     <div class="note">الكود بيفتح محفظة صاحبه بس. ابعته لكل أخصائي بنفسك — مفيش حد بيشوفه غيرك.</div>`;
   const gen = $('#codesGen');
   if (gen) gen.addEventListener('click', async () => {
@@ -1772,7 +1779,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 79'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 80'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1852,7 +1859,7 @@ $('#moreCodes') && $('#moreCodes').addEventListener('click', () => go('codes'));
 $('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=79', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=80', { updateViaCache: 'none' }).catch(() => {});
   });
   let reloaded = false;
   // no forced reload: a new service worker takes over on the next open
