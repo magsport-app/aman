@@ -762,10 +762,10 @@ function openClient(key, noPush) {
     ${(() => {
       const n = getNote(c.code || key, noteDate) || {};
       return `<div style="padding:11px 12px;background:#fbfdf9;border:1px solid var(--line);border-radius:14px;margin-bottom:12px">
-        <div style="font-size:12px;font-weight:800;margin-bottom:7px">وعد العميل</div>
+        <div style="font-size:12px;font-weight:800;margin-bottom:7px">المعاد اللي قال عليه العميل</div>
         <input id="noteText" placeholder="اكتب اللي العميل قاله… (مثال: هيدفع يوم 30)" value="${(n.note || '').replace(/"/g, '&quot;')}" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);font-family:inherit;font-size:13px;margin-bottom:8px">
-        <button data-savenote="1" style="width:100%;background:var(--brand);color:#fff;font-weight:800;padding:10px;border-radius:11px">حفظ الوعد</button>
-        ${n.note ? `<div style="font-size:12px;font-weight:700;color:var(--ok);margin-top:8px">وعد العميل: ${n.note}</div>` : ''}
+        <button data-savenote="1" style="width:100%;background:var(--brand);color:#fff;font-weight:800;padding:10px;border-radius:11px">حفظ</button>
+        ${n.note ? `<div style="font-size:12px;font-weight:700;color:var(--ok);margin-top:8px">المعاد: ${n.note}</div>` : ''}
       </div>`;
     })()}
     <div id="stmtBox" hidden style="padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px"></div>
@@ -1050,7 +1050,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=38').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=39').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
