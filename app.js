@@ -130,7 +130,7 @@ function emptyHTML(txt) {
 function rowHTML(r, late) {
   const phone = r.phone || '';
   const badge = late && r.days_late != null ? `<span class="pill late">${r.days_late} يوم</span>` : '';
-  return `<div class="row">
+  return `<div class="row" data-client="${r.code || r.name}" style="cursor:pointer">
     <div class="av">${initials(r.name)}</div>
     <div class="mid">
       <div class="nm">${r.name}</div>
@@ -191,8 +191,9 @@ function offCard(o, mini) {
         <div class="tot"><b class="num">${fmt(o.outstanding)}</b><span>ج.م</span></div>
       </div></div>`;
   }
-  return `<div class="offcard">
-    <div class="offtop"><div class="av">${initials(o.name)}</div>
+  const doubtful = /مشكوك/.test(o.name);
+  return `<div class="offcard" data-officer="${o.name.replace(/"/g,'&quot;')}" style="cursor:pointer${doubtful?';border-color:#e6d29a;background:#fdfaf1':''}">
+    <div class="offtop"><div class="av" ${doubtful?'style="background:#f3e7c8;color:#8a6a1a"':''}>${doubtful?'؟':initials(o.name)}</div>
       <div><div class="nm">${o.name}</div><div class="mt">${fmt(o.clients)} عميل</div></div>
       <div class="tot"><b class="num">${fmt(o.outstanding)}</b><span>رصيد ج.م</span></div>
     </div>
@@ -232,6 +233,60 @@ function renderOfficers() {
   }
 }
 
+/* ---------- officer clients + client sheet ---------- */
+let CUR_OFF = null;
+function openOfficer(name) {
+  CUR_OFF = name;
+  go('offclients');
+  renderOfficerClients('');
+  $('#ocSearch').value = '';
+}
+function renderOfficerClients(q) {
+  if (!DATA) return;
+  const off = (DATA.officers || []).find(o => o.name === CUR_OFF) || {};
+  let list = (DATA.clients || []).filter(c => (c.officer || '') === CUR_OFF);
+  if (q) { const nq = norm(q); list = list.filter(c => norm(c.name).includes(nq) || (c.code || '').includes(q)); }
+  list.sort((a, b) => (b.balance || 0) - (a.balance || 0));
+  $('#ocName').textContent = CUR_OFF;
+  $('#ocTotal').innerHTML = `${fmt(off.outstanding)} <small>ج.م</small>`;
+  $('#ocSub').textContent = `${fmt(off.clients)} عميل${off.collection_rate != null ? ' · نسبة السداد ' + off.collection_rate.toFixed(0) + '%' : ''}`;
+  $('#ocBody').innerHTML = list.length ? `<div class="rows">${list.map(c => `
+    <div class="row" data-client="${c.code || c.name}" style="cursor:pointer">
+      <div class="av">${initials(c.name)}</div>
+      <div class="mid"><div class="nm">${c.name}</div><div class="mt"><span class="num">${c.code || ''}</span></div></div>
+      <div class="end"><div class="amt num">${fmt(c.balance)} <small>ج.م</small></div></div>
+    </div>`).join('')}</div>` : emptyHTML('مفيش عملاء');
+}
+function closeSheet() { $('#sheet').hidden = true; }
+function openClient(key) {
+  const c = (DATA.clients || []).find(x => (x.code || x.name) === key);
+  if (!c) return;
+  const dueRows = (DATA.due || []).filter(r => r.code === c.code || r.name === c.name);
+  const lateRows = (DATA.overdue || []).filter(r => r.code === c.code || r.name === c.name);
+  const line = (r, late) => `<div class="row" style="padding:9px 0">
+      <div class="mid"><div class="nm" style="font-size:12.5px">${dayLabel(r.date)}</div>
+      <div class="mt">${late ? `<span class="pill late">${r.days_late} يوم</span>` : '<span class="pill">مستحق</span>'}</div></div>
+      <div class="end"><div class="amt num">${fmt(r.amount)} <small>ج.م</small></div></div></div>`;
+  $('#sheetBody').innerHTML = `
+    <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:12px">
+      <div style="flex:1"><div style="font-weight:800;font-size:16px">${c.name}</div>
+      <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-top:2px">${c.officer || ''}${c.code ? ' · كود ' + c.code : ''}</div></div>
+      <button onclick="closeSheet()" style="font-size:12px;font-weight:800;color:var(--muted)">إغلاق</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px">
+      <div><div style="font-size:11px;color:var(--muted);font-weight:700">الرصيد المتبقي</div><div class="num" style="font-weight:800;font-size:15px">${fmt(c.balance)} ج.م</div></div>
+      <div><div style="font-size:11px;color:var(--muted);font-weight:700">قيمة القسط</div><div class="num" style="font-weight:800;font-size:15px">${c.inst_amount ? fmt(c.inst_amount) + ' ج.م' : '—'}</div></div>
+      <div><div style="font-size:11px;color:var(--muted);font-weight:700">القسط القادم</div><div style="font-weight:700;font-size:13px">${c.next_date ? dayLabel(c.next_date) : '—'}</div></div>
+      <div><div style="font-size:11px;color:var(--muted);font-weight:700">الموبايل</div><div class="num" style="font-weight:700;font-size:13px">${c.phone || '—'}</div></div>
+      ${c.nid ? `<div style="grid-column:1/-1"><div style="font-size:11px;color:var(--muted);font-weight:700">الرقم القومي</div><div class="num" style="font-weight:700;font-size:13px">${c.nid}</div></div>` : ''}
+    </div>
+    ${c.phone ? `<a href="tel:${c.phone}" style="display:block;text-align:center;background:var(--ok-soft);color:var(--ok);font-weight:800;padding:11px;border-radius:12px;margin-bottom:12px">اتصال</a>` : ''}
+    <div style="font-weight:800;font-size:13px;margin:6px 0">الأقساط المستحقة</div>
+    ${dueRows.length ? dueRows.map(r => line(r, false)).join('') : '<div style="font-size:12px;color:var(--muted);font-weight:600;padding:6px 0">مفيش أقساط في الفترة الحالية</div>'}
+    ${lateRows.length ? `<div style="font-weight:800;font-size:13px;margin:10px 0 4px;color:var(--danger)">متأخرات</div>` + lateRows.map(r => line(r, true)).join('') : ''}`;
+  $('#sheet').hidden = false;
+}
+
 /* ---------- search ---------- */
 function norm(s) { return (s || '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[ًٌٍَُِّْـ]/g, '').toLowerCase(); }
 function renderSearch(q) {
@@ -248,7 +303,7 @@ function renderSearch(q) {
     norm(c.name).includes(nq) || (c.code || '').includes(q.trim()) || (c.phone || '').includes(q.trim()) || (c.nid || '').includes(q.trim())
   ).slice(0, 40);
   if (!hits.length) { body.innerHTML = emptyHTML('مفيش عميل بالاسم أو الكود ده'); return; }
-  body.innerHTML = hits.map(c => `<div class="client">
+  body.innerHTML = hits.map(c => `<div class="client" data-client="${c.code || c.name}" style="cursor:pointer">
     <div class="top"><div class="nm">${c.name}</div>
       <span class="pill ${c.paid ? 'ok' : 'warn'}">${c.paid ? 'مسدد' : 'مستحق'}</span></div>
     <div class="grid">
@@ -279,6 +334,10 @@ $('#duesSeg').addEventListener('click', e => {
 $('#duesSearch').addEventListener('input', renderDues);
 $('#clientSearch').addEventListener('input', e => renderSearch(e.target.value));
 document.addEventListener('click', e => {
+  const oc = e.target.closest('[data-officer]');
+  if (oc) { openOfficer(oc.dataset.officer); return; }
+  const cl = e.target.closest('[data-client]');
+  if (cl) { openClient(cl.dataset.client); return; }
   const g = e.target.closest('[data-goto]');
   if (g) { go(g.dataset.goto); if (g.dataset.tab) setTab(g.dataset.tab); }
   const c = e.target.closest('[data-copy]');
@@ -287,6 +346,8 @@ document.addEventListener('click', e => {
 $('#btnRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
 $('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط'));
+$('#ocBack').addEventListener('click', () => go('off'));
+$('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
   const v = $('#gateInput').value.trim();
   if (!v) return;
