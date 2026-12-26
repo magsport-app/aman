@@ -103,7 +103,7 @@ async function loadData(force) {
   const url = base + '/data' + (KEY ? '?k=' + encodeURIComponent(KEY) : '');
   $('#btnRefresh').classList.add('spin');
   try {
-    const r = await fetch(url + (force ? '?t=' + Date.now() : ''), { cache: force ? 'reload' : 'default' });
+    const r = await fetch(url + (force ? (url.includes('?') ? '&' : '?') + 't=' + Date.now() : ''), { cache: force ? 'reload' : 'default' });
     if (r.status === 403) { showGate(!!KEY); $('#chipUpdated').innerHTML = '<i style="background:#ff9a8a"></i><span>محتاج رمز الدخول</span>'; return false; }
     if (!r.ok) throw new Error('HTTP ' + r.status);
     DATA = await r.json();
@@ -908,7 +908,7 @@ $('#moreInstall').addEventListener('click', async () => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=21').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=22').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
