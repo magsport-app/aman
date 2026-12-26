@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-26.29';
+const BUILD = '2026-12-26.30';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -176,6 +176,7 @@ function whoErr(t) { const e = $('#whoErr'); if (e) { e.textContent = t; e.hidde
 function enter(name, as) {
   localStorage.setItem(VKEY, JSON.stringify({ n: name, as: as, at: new Date().toISOString() }));
   hideWhoGate();
+  safe(maybeShowInstallBar);
   applyViewer();
   safe(render);
   safe(() => go('home'));
@@ -1796,7 +1797,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 86'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 87'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1809,11 +1810,88 @@ $('#gateInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('#ga
 
 /* install prompt */
 let deferredPrompt = null;
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; });
-$('#moreInstall').addEventListener('click', async () => {
-  if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt = null; }
-  else toast('من قائمة المتصفح: إضافة إلى الشاشة الرئيسية');
-});
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; safe(maybeShowInstallBar); });
+window.addEventListener('appinstalled', () => { try { localStorage.setItem('aman_install_done', '1'); } catch (e) {} hideInstallBar(); });
+$('#moreInstall').addEventListener('click', () => { runInstall(); });
+
+/* ---------- install prompt: ask once, on the first screen, never nag ---------- */
+const INSTALL_DISMISS_DAYS = 14;
+function isStandalone() {
+  try { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; } catch (e) { return false; }
+}
+function installDismissedRecently() {
+  try {
+    const t = +localStorage.getItem('aman_install_dismiss') || 0;
+    return t && (Date.now() - t) < INSTALL_DISMISS_DAYS * 86400000;
+  } catch (e) { return false; }
+}
+function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream; }
+function installBarEl() {
+  let bar = document.getElementById('installBar');
+  if (bar) return bar;
+  bar = document.createElement('div');
+  bar.id = 'installBar';
+  bar.style.cssText = 'position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:70;background:#0b5d4b;color:#fff;border-radius:16px;padding:12px 14px;display:none;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(11,93,75,.28)';
+  bar.innerHTML = '<img src="./icons/icon-192-v2.png" alt="" style="width:38px;height:38px;border-radius:11px;flex:0 0 auto;background:#fff">'
+    + '<div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:900">ثبّت مساعد أمان على شاشتك</div>'
+    + '<div id="installBarSub" style="font-size:11px;font-weight:700;opacity:.85;margin-top:2px">يفتح زي أي تطبيق — من غير متصفح</div></div>'
+    + '<button id="installBarGo" style="background:#fff;color:#0b5d4b;border:0;border-radius:11px;padding:9px 14px;font-family:inherit;font-weight:900;font-size:12.5px;flex:0 0 auto">تثبيت</button>'
+    + '<button id="installBarX" aria-label="close" style="background:transparent;border:0;color:#fff;opacity:.8;font-size:20px;line-height:1;padding:2px 4px;flex:0 0 auto">×</button>';
+  document.body.appendChild(bar);
+  bar.querySelector('#installBarGo').addEventListener('click', () => { runInstall(); });
+  bar.querySelector('#installBarX').addEventListener('click', () => {
+    try { localStorage.setItem('aman_install_dismiss', String(Date.now())); } catch (e) {}
+    hideInstallBar();
+  });
+  return bar;
+}
+function hideInstallBar() { const b = document.getElementById('installBar'); if (b) b.style.display = 'none'; }
+function placeInstallBar(bar, inGate) {
+  const go = $('#whoGo');
+  if (inGate && go && go.parentNode) {
+    if (bar.parentNode !== go.parentNode) go.parentNode.insertBefore(bar, go);
+    bar.style.position = 'relative'; bar.style.left = 'auto'; bar.style.right = 'auto';
+    bar.style.bottom = 'auto'; bar.style.margin = '8px 0 0'; bar.style.zIndex = '95';
+  } else {
+    if (bar.parentNode !== document.body) document.body.appendChild(bar);
+    bar.style.position = 'fixed'; bar.style.left = '10px'; bar.style.right = '10px';
+    bar.style.bottom = 'calc(10px + env(safe-area-inset-bottom))'; bar.style.margin = '0'; bar.style.zIndex = '95';
+  }
+}
+function maybeShowInstallBar() {
+  if (isStandalone()) { hideInstallBar(); return; }
+  try { if (localStorage.getItem('aman_install_done') === '1') { hideInstallBar(); return; } } catch (e) {}
+  if (installDismissedRecently()) { hideInstallBar(); return; }
+  const can = !!deferredPrompt || isIOS();
+  if (!can) { hideInstallBar(); return; }
+  const bar = installBarEl();
+  placeInstallBar(bar, GATED && !!document.querySelector('#whoGate') && !document.querySelector('#whoGate').hidden);
+  const sub = bar.querySelector('#installBarSub');
+  if (sub) sub.textContent = deferredPrompt ? 'يفتح زي أي تطبيق — من غير متصفح' : 'من سفاري: زر المشاركة ← إضافة إلى الشاشة الرئيسية';
+  const go = bar.querySelector('#installBarGo');
+  if (go) go.textContent = deferredPrompt ? 'تثبيت' : 'إزاي';
+  bar.style.display = 'flex';
+}
+async function runInstall() {
+  if (!deferredPrompt) {
+    toast(isIOS() ? 'من سفاري: زر المشاركة ← إضافة إلى الشاشة الرئيسية' : 'من قائمة المتصفح: إضافة إلى الشاشة الرئيسية');
+    return;
+  }
+  try {
+    const p = deferredPrompt;
+    deferredPrompt = null;
+    p.prompt();
+    const choice = await p.userChoice;
+    if (choice && choice.outcome === 'accepted') {
+      try { localStorage.setItem('aman_install_done', '1'); } catch (e) {}
+      hideInstallBar();
+      toast('اتثبت — افتحه من الشاشة الرئيسية');
+    } else {
+      try { localStorage.setItem('aman_install_dismiss', String(Date.now())); } catch (e) {}
+      hideInstallBar();
+    }
+  } catch (e) { toast('مقدرتش أفتح نافذة التثبيت'); }
+}
 
 /* service worker */
 /* pull to refresh */
@@ -1877,7 +1955,7 @@ $('#moreTestNotif') && $('#moreTestNotif').addEventListener('click', testNotif);
 $('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=86', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=87', { updateViaCache: 'none' }).catch(() => {});
   });
   let reloaded = false;
   // no forced reload: a new service worker takes over on the next open
@@ -1924,6 +2002,8 @@ window.addEventListener('hashchange', applyHash);
   applyViewer();
   if (!viewer()) showWhoGate('login');
   else if (DATA) safe(render);
+  safe(maybeShowInstallBar);
+  setTimeout(() => safe(maybeShowInstallBar), 2500);
   applyHash();
   loadData(false);
 })();
