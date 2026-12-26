@@ -10,6 +10,21 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
+const BUILD = '2026-12-26.21';
+(function guardBuild() {
+  try {
+    const m = document.querySelector('meta[name="build"]');
+    const htmlBuild = m ? m.content : '';
+    if (htmlBuild && htmlBuild !== BUILD) {
+      const key = 'aman_reloaded_for_' + BUILD;
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, '1');
+        location.replace(location.pathname + '?b=' + Date.now() + location.hash);
+        return;
+      }
+    }
+  } catch (e) {}
+})();
 const API = localStorage.getItem('aman_api') || 'https://aman-data.mi5544do.workers.dev';
 let KEY = localStorage.getItem('aman_key') || '';
 const DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
@@ -88,7 +103,7 @@ async function loadData(force) {
   const url = base + '/data' + (KEY ? '?k=' + encodeURIComponent(KEY) : '');
   $('#btnRefresh').classList.add('spin');
   try {
-    const r = await fetch(url + (force ? '?t=' + Date.now() : ''), { cache: force ? 'reload' : 'default' });
+    const r = await fetch(url + (force ? (url.includes('?') ? '&' : '?') + 't=' + Date.now() : ''), { cache: force ? 'reload' : 'default' });
     if (r.status === 403) { showGate(!!KEY); $('#chipUpdated').innerHTML = '<i style="background:#ff9a8a"></i><span>محتاج رمز الدخول</span>'; return false; }
     if (!r.ok) throw new Error('HTTP ' + r.status);
     DATA = await r.json();
@@ -270,24 +285,24 @@ function render() {
     sub: `${fmt(out.clients)} عميل`,
     foot: 'المحافظ'
   });
-  if (offs.length) hbHtml += box({
+  hbHtml += box({
     goto: 'off', dot: '#2f6f9e', label: 'محافظ الأخصائيين',
-    val: `${fmt(offs.length)} <small>محفظة</small>`,
-    sub: `أعلى رصيد ${shortMoney(offs[0].outstanding)} ج.م`,
+    val: offs.length ? `${fmt(offs.length)} <small>محفظة</small>` : '—',
+    sub: offs.length ? `أعلى رصيد ${shortMoney(offs[0].outstanding)} ج.م` : 'البيانات مش متاحة',
     foot: 'الأخصائيين'
   });
-  if (mtd) hbHtml += box({
+  hbHtml += box({
     goto: 'prod', dot: 'var(--brand-2)', label: 'الإنتاجية',
-    val: `${shortMoney(mtd.amount)} <small>ج.م</small>`,
-    sub: `${fmt(mtd.count)} تمويل الشهر الحالي`,
+    val: mtd ? `${shortMoney(mtd.amount)} <small>ج.م</small>` : '—',
+    sub: mtd ? `${fmt(mtd.count)} تمويل الشهر الحالي` : 'البيانات مش متاحة',
     foot: 'الإنتاجية'
   });
   const branchRate = t.collection_rate || null;
-  if (branchRate || avgRate != null) hbHtml += box({
+  hbHtml += box({
     goto: 'rate', dot: '#8a6a1a', label: 'نسبة السداد',
-    val: `${(branchRate ? branchRate.pct : avgRate).toFixed(1)}%`,
+    val: (branchRate || avgRate != null) ? `${(branchRate ? branchRate.pct : avgRate).toFixed(1)}%` : '—',
     sub: branchRate ? `الفرع · ${shortMoney(branchRate.paid)} من ${shortMoney(branchRate.total)} ج.م`
-                    : `متوسط ${fmt(rated.length)} من ${fmt((DATA.officers || []).length)} محفظة`,
+                    : (avgRate != null ? `متوسط ${fmt(rated.length)} من ${fmt((DATA.officers || []).length)} محفظة` : 'البيانات مش متاحة'),
     foot: 'نسب السداد'
   });
   ensureHome().innerHTML = hbHtml;
@@ -893,7 +908,7 @@ $('#moreInstall').addEventListener('click', async () => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=21').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=22').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
