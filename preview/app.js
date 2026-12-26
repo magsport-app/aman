@@ -238,9 +238,11 @@ function hideInstallment(code, name, date, amount) {
   const l = hiddenList().filter(x => instKey(x.code, x.date) !== instKey(code, date));
   l.push({ code, name: name || '', date, amount: amount || 0, at: new Date().toISOString() });
   localStorage.setItem('aman_hidden_v2', JSON.stringify(l));
+  safe(() => { if (DATA) render(); });
 }
 function unhideInstallment(code, date) {
   localStorage.setItem('aman_hidden_v2', JSON.stringify(hiddenList().filter(x => instKey(x.code, x.date) !== instKey(code, date))));
+  safe(() => { if (DATA) render(); });
 }
 
 function render() {
@@ -1053,7 +1055,7 @@ document.addEventListener('click', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=41').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=42').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
