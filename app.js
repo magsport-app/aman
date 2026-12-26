@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-26.27';
+const BUILD = '2026-12-26.28';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -1081,7 +1081,7 @@ async function morningNotify(force) {
   const body = ov.length ? `${fmt(ov.length)} قسط متأخر بإجمالي ${fmt(amount)} ج.م${pr ? ' · ' + fmt(pr) + ' وعد مستحق' : ''}` : 'مفيش متأخرات النهاردة';
   try {
     const reg = await navigator.serviceWorker.ready;
-    await reg.showNotification('مساعد أمان — متأخرات النهاردة', { body, icon: './icons/icon-192-v2.png', badge: './icons/favicon-32-v2.png', dir: 'rtl', lang: 'ar', tag: 'aman-morning', data: { url: './' } });
+    await reg.showNotification('مساعد أمان — متأخرات النهاردة', { body, icon: './icons/notif-192-v3.png', badge: './icons/badge-96-v3.png', dir: 'rtl', lang: 'ar', tag: 'aman-morning', data: { url: './' } });
     localStorage.setItem('aman_morning_date', today);
   } catch (e) {
     try { new Notification('مساعد أمان — متأخرات النهاردة', { body, dir: 'rtl' }); localStorage.setItem('aman_morning_date', today); } catch (e2) {}
@@ -1208,7 +1208,7 @@ function weekNotify() {
     const w = weekSummary();
     if (!w) return;
     const body = `${fmt(w.late.length)} قسط متأخر · ${fmt(w.lateAmount)} ج.م${w.worst ? ' · أضعف أخصائي: ' + w.worst.name.split('(')[0] : ''}`;
-    navigator.serviceWorker.ready.then(reg => reg.showNotification('ملخص الأسبوع — مساعد أمان', { body, icon: './icons/icon-192-v2.png', dir: 'rtl', lang: 'ar', tag: 'aman-week' }))
+    navigator.serviceWorker.ready.then(reg => reg.showNotification('ملخص الأسبوع — مساعد أمان', { body, icon: './icons/notif-192-v3.png', badge: './icons/badge-96-v3.png', dir: 'rtl', lang: 'ar', tag: 'aman-week' }))
       .then(() => localStorage.setItem('aman_week_notified', today)).catch(() => {});
   } catch (e) {}
 }
@@ -1779,7 +1779,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 84'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 85'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -1859,7 +1859,7 @@ $('#moreCodes') && $('#moreCodes').addEventListener('click', () => go('codes'));
 $('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=84', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=85', { updateViaCache: 'none' }).catch(() => {});
   });
   let reloaded = false;
   // no forced reload: a new service worker takes over on the next open
