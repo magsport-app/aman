@@ -1,4 +1,4 @@
-const CACHE = 'aman-v6';
+const CACHE = 'aman-v7';
 const SHELL = ['./', './index.html', './app.js', './manifest.webmanifest',
   './fonts/Cairo-400.ttf', './fonts/Cairo-600.ttf', './fonts/Cairo-700.ttf', './fonts/Cairo-800.ttf',
   './icons/icon-192.png', './icons/icon-512.png'];
