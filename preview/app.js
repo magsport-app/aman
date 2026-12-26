@@ -238,10 +238,8 @@ async function flushNotes() {
 function noteBadge(n) {
   if (!n || (!n.promise && !n.note)) return '';
   const past = n.promise && n.promise < iso(new Date());
-  const bits = [];
-  if (n.promise) bits.push(`وعد: ${dmy(n.promise)}${past ? ' (فات)' : ''}`);
-  if (n.note) bits.push(n.note);
-  return `<div class="noteline" style="color:${past ? 'var(--danger)' : 'var(--ok)'}">${bits.join(' · ')}</div>`;
+  const txt = n.note ? `وعد العميل: ${n.note}` : `وعد: ${dmy(n.promise)}`;
+  return `<div class="noteline" style="color:${past ? 'var(--danger)' : 'var(--ok)'}">${txt}</div>`;
 }
 function clientMonthDate(code) {
   const ov = (DATA.overdue || []).find(r => r.code === code);
@@ -721,13 +719,11 @@ function openClient(key) {
     ${info.monthRows.length ? (() => {
       const d = info.monthRows[0].date;
       const n = getNote(c.code, d) || {};
-      return `<div style="padding:12px;background:#fbfdf9;border:1px solid var(--line);border-radius:14px;margin-bottom:12px">
-        <div style="font-size:12px;font-weight:800;margin-bottom:8px">وعد العميل — قسط ${dmy(d)}</div>
-        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
-          <input type="date" id="promiseDate" value="${n.promise || ''}" style="flex:1;padding:9px;border-radius:10px;border:1px solid var(--line);font-family:inherit;font-size:13px">
-        </div>
-        <input id="noteText" placeholder="ملاحظة قصيرة (اختياري)" value="${(n.note || '').replace(/"/g, '&quot;')}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);margin-bottom:8px;font-family:inherit;font-size:13px">
+      return `<div style="padding:11px 12px;background:#fbfdf9;border:1px solid var(--line);border-radius:14px;margin-bottom:12px">
+        <div style="font-size:12px;font-weight:800;margin-bottom:7px">وعد العميل</div>
+        <input id="noteText" placeholder="اكتب اللي العميل قاله… (مثال: هيدفع يوم 30)" value="${(n.note || '').replace(/"/g, '&quot;')}" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);font-family:inherit;font-size:13px;margin-bottom:8px">
         <button data-savenote="1" style="width:100%;background:var(--brand);color:#fff;font-weight:800;padding:10px;border-radius:11px">حفظ الوعد</button>
+        ${n.note ? `<div style="font-size:12px;font-weight:700;color:var(--ok);margin-top:8px">وعد العميل: ${n.note}</div>` : ''}
       </div>`;
     })() : ''}
     <div id="stmtBox" hidden style="padding:12px;background:#f7faf7;border-radius:14px;margin-bottom:12px"></div>
@@ -761,8 +757,7 @@ function showStatement() {
   rows.push(row('الرقم القومي', c.nid || d));
   if (info.monthRows.length) {
     const n = getNote(c.code, info.monthRows[0].date) || {};
-    rows.push(row('وعد العميل', n.promise ? dmy(n.promise) : d, n.promise && n.promise < iso(new Date()) ? 'var(--danger)' : ''));
-    rows.push(row('ملاحظة', n.note || d));
+    rows.push(row('وعد العميل', n.note || (n.promise ? dmy(n.promise) : d)));
   }
   box.innerHTML = `<div style="font-weight:800;font-size:13px;margin-bottom:6px">بيان حالة — ${c.name || key}</div>`
     + rows.join('')
@@ -947,7 +942,7 @@ document.addEventListener('click', e => {
   const sv = e.target.closest('[data-savenote]');
   if (sv) {
     const code = $('#sheet').dataset.key, date = $('#sheet').dataset.date;
-    const pr = ($('#promiseDate') || {}).value || '';
+    const pr = '';
     const tx = ($('#noteText') || {}).value || '';
     setNote(code, date, pr, tx.trim());
     const info = clientInfo(code);
@@ -1056,7 +1051,7 @@ $('#reqFiles') && $('#reqFiles').addEventListener('change', e => {
 $('#chipUpdated').addEventListener('click', () => { setBusy(true); loadData(true).then(ok => ok && toast('اتحدثت البيانات')); });
 window.addEventListener('online', () => { flushNotes(); syncNotes(); });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=28').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=29').catch(() => {}));
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
 }
