@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-27.05';
+const BUILD = '2026-12-27.06';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -512,7 +512,8 @@ function getNote(code, date) {
   if (exact.length) return pick(exact);
   const mon = (date || '').slice(0, 7);
   const sameMonth = all.filter(x => (x.date || '').slice(0, 7) === mon);
-  return sameMonth.length ? pick(sameMonth) : null;
+  if (sameMonth.length) return pick(sameMonth);
+  return pick(all);
 }
 function setNote(code, date, promise, text) {
   if (!code || !date) return;
@@ -566,10 +567,9 @@ async function flushNotes() {
 }
 function noteBadge(n) {
   if (!n || (!n.promise && !n.note)) return '';
-  const past = n.promise && n.promise < iso(new Date());
-  const who = (n.author && n.author !== myName()) ? shortName(n.author) + ': ' : '';
-  const txt = n.note ? `وعد العميل: ${n.note}` : `وعد: ${dmy(n.promise)}`;
-  return `<div class="noteline" style="color:${past ? 'var(--danger)' : 'var(--ok)'}">${who}${txt}</div>`;
+  const who = (n.author && n.author !== myName()) ? ' — ' + shortName(n.author) : '';
+  const txt = n.note ? `المعاد: ${n.note}` : `المعاد: ${dmy(n.promise)}`;
+  return `<div class="noteline" style="color:var(--ok);font-weight:800">${txt}${who}</div>`;
 }
 function clientMonthDate(code) {
   const ov = (DATA.overdue || []).find(r => r.code === code);
@@ -1967,7 +1967,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 92'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 93'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -2125,7 +2125,7 @@ $('#moreTestNotif') && $('#moreTestNotif').addEventListener('click', testNotif);
 $('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=92', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=93', { updateViaCache: 'none' }).catch(() => {});
   });
   let reloaded = false;
   // no forced reload: a new service worker takes over on the next open
