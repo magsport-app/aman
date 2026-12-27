@@ -1615,24 +1615,18 @@ function openOfficer(name) {
 function officerStatsCard(off) {
   const r = off && off.ratio;
   if (!r || r.total == null) return '';
-  const late = Math.max(0, (r.total || 0) - (r.paid_now || 0));
   const pct = v => (v == null || isNaN(v)) ? '—' : (Math.round(v * 100) / 100).toString().replace(/\.0+$/, '') + '%';
-  const cell = (lab, val, col, big) => `<div><div style="font-size:10.5px;color:var(--muted);font-weight:800">${lab}</div><div class="num" style="font-weight:800;font-size:${big ? 15 : 13}px;margin-top:3px${col ? ';color:' + col : ''}">${val}</div></div>`;
+  const cell = (lab, val, col) => `<div style="background:#f7faf8;border:1px solid #e8efeb;border-radius:12px;padding:9px 10px;text-align:center"><div style="font-size:10.5px;color:var(--muted);font-weight:800">${lab}</div><div class="num" style="font-weight:800;font-size:16px;margin-top:4px${col ? ';color:' + col : ''}">${val}</div></div>`;
   const mon = (r.month_label || '').slice(5, 7);
   const mname = ({'01':'يناير','02':'فبراير','03':'مارس','04':'أبريل','05':'مايو','06':'يونيو','07':'يوليو','08':'أغسطس','09':'سبتمبر','10':'أكتوبر','11':'نوفمبر','12':'ديسمبر'})[mon] || '';
   return `<div class="card" style="padding:12px 13px;margin-bottom:10px">
     <div style="font-size:11.5px;color:var(--muted);font-weight:800;margin-bottom:9px">تحصيل الشهر — ${mname} (تقرير نسبة السداد)</div>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center">
-      ${cell('الإجمالي', fmt(r.total), '', true)}
-      ${cell('المدفوع', fmt(r.paid_now), 'var(--ok)', true)}
-      ${cell('المتأخر', fmt(late), 'var(--danger)', true)}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      ${cell('الإجمالي', fmt(r.total) + ' ج.م', '')}
+      ${cell('المدفوع', fmt(r.paid_now) + ' ج.م', 'var(--ok)')}
+      ${cell('النسبة حتى الآن', pct(r.pct_now), 'var(--ok)')}
+      ${cell('نسبة الانتظام', pct(r.pct_reg), '')}
     </div>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;margin-top:10px;border-top:1px solid #edf1ef;padding-top:9px">
-      ${cell('النسبة حتي الان', pct(r.pct_now), 'var(--ok)')}
-      ${cell('نسبة الانتظام', pct(r.pct_reg))}
-      ${cell('النسبة عند الاغلاق', pct(r.pct_close))}
-    </div>
-    <div style="font-size:10px;color:var(--muted);font-weight:700;margin-top:8px">من البوابة: مدفوع انتظام ${fmt(r.paid_reg)} · مدفوع عند الاغلاق ${fmt(r.paid_close)}</div>
   </div>`;
 }
 function renderOfficerClients(q) {
