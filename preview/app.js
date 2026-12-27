@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-26.32';
+const BUILD = '2026-12-27.01';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -71,11 +71,19 @@ const MANAGER = 'محمد البشبيشي';
 const VKEY = 'aman_viewer_v1';
 let CODES = null;
 function viewer() { try { const v = JSON.parse(localStorage.getItem(VKEY) || 'null'); return (v && v.n && v.as) ? v : null; } catch (e) { return null; } }
-function isManager() { const v = viewer(); return !!v && v.as === 'manager'; }
+function serverScope() { return (RAW && RAW.viewer && RAW.viewer.scope) || ''; }
+function isManager() {
+  const sc = serverScope();
+  if (sc) return sc === 'branch';
+  const v = viewer();
+  return !!v && v.as === 'manager';
+}
 function isBranchView() { const v = viewer(); return !!v && v.as === 'manager' && v.n === MANAGER; }
 function shortName(n) { return (n || '').replace(/\(.*?\)/g, '').trim().split(/\s+/).slice(0, 2).join(' '); }
 function scopeFor(d, v) {
   if (!d) return d;
+  const sc = serverScope();
+  if (/^officer:/.test(sc)) v = { n: sc.slice(8).trim(), as: 'officer' };
   if (!v || (v.as === 'manager' && v.n === MANAGER)) return d;
   const m = s => officerMatch(s || '', v.n);
   const clients = (d.clients || []).filter(c => m(c.officer));
@@ -115,9 +123,24 @@ function applyViewer() { if (RAW) DATA = scopeFor(RAW, viewer()); }
 
 /* ---------- name + code screen ---------- */
 let GATE_SEL = '', GATE_MODE = 'login';
+let OFFICERS_CACHE = (function () { try { return JSON.parse(localStorage.getItem('aman_officers') || '[]'); } catch (e) { return []; } })();
 function gateOfficers() {
   const src = RAW || DATA || {};
-  return (src.officers || []).map(o => o.name).filter(n => n && !/مشكوك/.test(n));
+  const fromData = (src.officers || []).map(o => o.name).filter(n => n && !/مشكوك/.test(n));
+  if (fromData.length) return fromData;
+  return (OFFICERS_CACHE || []).filter(n => n && !/مشكوك/.test(n));
+}
+async function loadOfficers() {
+  try {
+    const r = await fetch(API.replace(/\/$/, '') + '/officers', { cache: 'no-store' });
+    const j = await r.json();
+    if (j && Array.isArray(j.officers) && j.officers.length) {
+      OFFICERS_CACHE = j.officers;
+      try { localStorage.setItem('aman_officers', JSON.stringify(j.officers)); } catch (e) {}
+      return true;
+    }
+  } catch (e) {}
+  return false;
 }
 function renderWhoGate() {
   const box = $('#whoList'); if (!box) return;
@@ -199,18 +222,37 @@ async function confirmWho() {
   const btn = $('#whoGo');
   if (btn) { btn.disabled = true; btn.textContent = 'بيتأكد…'; }
   try {
-    const r = await fetch(API.replace(/\/$/, '') + '/verify' + (KEY ? '?k=' + encodeURIComponent(KEY) : ''), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: GATE_SEL, code: code }) });
+    const r = await fetch(API.replace(/\/$/, '') + '/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: GATE_SEL, code: code }) });
     const j = await r.json().catch(() => ({}));
-    if (j && j.ok) { enter(GATE_SEL, GATE_SEL === MANAGER ? 'manager' : 'officer'); return; }
+    if (j && j.ok && j.token) {
+      const prev = viewer();
+      if (prev && prev.n !== GATE_SEL) clearUserCaches();
+      KEY = j.token;
+      try { localStorage.setItem('aman_key', KEY); } catch (e) {}
+      localStorage.setItem(VKEY, JSON.stringify({ n: j.name || GATE_SEL, as: j.scope === 'branch' ? 'manager' : 'officer', at: new Date().toISOString() }));
+      RAW = null; DATA = null;
+      hideWhoGate();
+      applyViewer();
+      safe(() => go('home'));
+      toast(j.scope === 'branch' ? 'أهلاً يا رئيس المجموعة — كل الفرع' : 'أهلاً ' + shortName(j.name || GATE_SEL));
+      loadData(true);
+      return;
+    }
     whoErr(j && j.error === 'no_code' ? 'الاسم ده لسه من غير كود — كلّم رئيس المجموعة' : 'الكود غلط — جرّب تاني');
   } catch (e) { whoErr('مفيش اتصال — جرّب تاني'); }
   if (btn) { btn.disabled = false; btn.textContent = 'دخول'; }
 }
 function switchWho() { showWhoGate(isManager() ? 'manager' : 'login'); }
+function clearUserCaches() {
+  ['aman_key', 'aman_cache', VKEY, 'aman_notes_v2', 'aman_notes_queue_v2', 'aman_paid', 'aman_snaps', 'aman_dues_from', 'aman_dues_to', 'aman_fetched_at'].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+  KEY = ''; RAW = null; DATA = null; CODES = null;
+  DUES_FROM = ''; DUES_TO = '';
+}
 function logout() {
-  try { localStorage.removeItem(VKEY); } catch (e) {}
+  clearUserCaches();
   GATE_SEL = '';
   showWhoGate('login');
+  loadOfficers().then(() => safe(renderWhoGate));
   toast('اتسجل خروج');
 }
 
@@ -364,7 +406,7 @@ async function loadData(force) {
     localStorage.setItem('aman_cache', JSON.stringify(RAW));
     localStorage.setItem('aman_fetched_at', new Date().toISOString());
     applyViewer();
-    if (GATED) renderWhoGate();
+    if (GATED) { loadOfficers().then(() => safe(renderWhoGate)); }
     render();
     syncNotes().then(ok => { if (ok) { safe(renderDues); safe(() => renderOfficerClients($('#ocSearch') ? $('#ocSearch').value : '')); } });
     flushNotes();
@@ -1894,7 +1936,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 89'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 90'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -2052,7 +2094,7 @@ $('#moreTestNotif') && $('#moreTestNotif').addEventListener('click', testNotif);
 $('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=89', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=90', { updateViaCache: 'none' }).catch(() => {});
   });
   let reloaded = false;
   // no forced reload: a new service worker takes over on the next open
@@ -2087,6 +2129,13 @@ function applyHash() {
 window.addEventListener('hashchange', applyHash);
 
 /* boot */
+(function migrateSecurity() {
+  try {
+    if (localStorage.getItem('aman_sec_v2') === '1') return;
+    localStorage.setItem('aman_sec_v2', '1');
+    ['aman_key', 'aman_cache', 'aman_viewer_v1'].forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+})();
 (function boot() {
   if (location.hash.startsWith('#k=')) {
     const k = decodeURIComponent(location.hash.slice(3));
@@ -2097,10 +2146,10 @@ window.addEventListener('hashchange', applyHash);
   const c = localStorage.getItem('aman_cache');
   if (c) { try { RAW = JSON.parse(c); DATA = RAW; } catch (e) {} }
   applyViewer();
-  if (!viewer()) showWhoGate('login');
+  if (!viewer()) { showWhoGate('login'); loadOfficers().then(() => safe(renderWhoGate)); }
   else if (DATA) safe(render);
   safe(maybeShowInstallBar);
   setTimeout(() => safe(maybeShowInstallBar), 2500);
   applyHash();
-  loadData(false);
+  if (viewer()) loadData(false);
 })();
