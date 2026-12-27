@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-27.03';
+const BUILD = '2026-12-27.04';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -497,11 +497,28 @@ function hiddenList() {
 }
 const instKey = (code, date) => code + '|' + date;
 function notesList() { try { const v = JSON.parse(localStorage.getItem('aman_notes_v2') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
-function getNote(code, date) { return notesList().find(x => instKey(x.code, x.date) === instKey(code, date)) || null; }
+function myName() { const v = viewer(); return (v && v.n) || ''; }
+function noteTime(n) { return n.updated_at || n.at || ''; }
+function getNote(code, date) {
+  const me = myName();
+  const all = notesList().filter(x => x.code === code && (x.promise || x.note));
+  if (!all.length) return null;
+  const pick = list => {
+    const own = list.filter(x => (x.author || '') === me);
+    const pool = own.length ? own : list;
+    return pool.slice().sort((a, b) => noteTime(b).localeCompare(noteTime(a)))[0];
+  };
+  const exact = all.filter(x => x.date === date);
+  if (exact.length) return pick(exact);
+  const mon = (date || '').slice(0, 7);
+  const sameMonth = all.filter(x => (x.date || '').slice(0, 7) === mon);
+  return sameMonth.length ? pick(sameMonth) : null;
+}
 function setNote(code, date, promise, text) {
   if (!code || !date) return;
-  const l = notesList().filter(x => instKey(x.code, x.date) !== instKey(code, date));
-  if (promise || text) l.push({ code, date, promise: promise || '', note: text || '', at: new Date().toISOString() });
+  const me = myName();
+  const l = notesList().filter(x => !(x.code === code && x.date === date && (x.author || '') === me));
+  if (promise || text) l.push({ code, date, promise: promise || '', note: text || '', author: me, at: new Date().toISOString() });
   localStorage.setItem('aman_notes_v2', JSON.stringify(l));
 }
 const notesUrl = () => API.replace(/\/$/, '') + '/notes';
@@ -512,11 +529,13 @@ async function syncNotes() {
     if (!r.ok) return false;
     const j = await r.json();
     const map = new Map();
-    notesList().forEach(n => map.set(instKey(n.code, n.date), n));
+    const keyOf = (code, date, author) => code + '|' + date + '|' + (author || '');
+    notesList().forEach(n => map.set(keyOf(n.code, n.date, n.author), n));
     (j.notes || []).forEach(n => {
       const date = n.installment_date || (n.month ? n.month + '-01' : '');
       if (!n.code || !date) return;
-      map.set(instKey(n.code, date), { code: n.code, date, promise: n.promise || '', note: n.note || '', month: n.month || date.slice(0, 7), updated_at: n.updated_at || '' });
+      const author = n.author || n.updated_by || n.officer || '';
+      map.set(keyOf(n.code, date, author), { code: n.code, date, promise: n.promise || '', note: n.note || '', month: n.month || date.slice(0, 7), author, updated_at: n.updated_at || '' });
     });
     localStorage.setItem('aman_notes_v2', JSON.stringify([...map.values()]));
     return true;
@@ -548,8 +567,9 @@ async function flushNotes() {
 function noteBadge(n) {
   if (!n || (!n.promise && !n.note)) return '';
   const past = n.promise && n.promise < iso(new Date());
+  const who = (n.author && n.author !== myName()) ? shortName(n.author) + ': ' : '';
   const txt = n.note ? `وعد العميل: ${n.note}` : `وعد: ${dmy(n.promise)}`;
-  return `<div class="noteline" style="color:${past ? 'var(--danger)' : 'var(--ok)'}">${txt}</div>`;
+  return `<div class="noteline" style="color:${past ? 'var(--danger)' : 'var(--ok)'}">${who}${txt}</div>`;
 }
 function clientMonthDate(code) {
   const ov = (DATA.overdue || []).find(r => r.code === code);
@@ -1947,7 +1967,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 91'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 92'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -2105,7 +2125,7 @@ $('#moreTestNotif') && $('#moreTestNotif').addEventListener('click', testNotif);
 $('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=91', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=92', { updateViaCache: 'none' }).catch(() => {});
   });
   let reloaded = false;
   // no forced reload: a new service worker takes over on the next open
