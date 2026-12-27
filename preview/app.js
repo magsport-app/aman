@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-27.06';
+const BUILD = '2026-12-27.07';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -567,9 +567,9 @@ async function flushNotes() {
 }
 function noteBadge(n) {
   if (!n || (!n.promise && !n.note)) return '';
-  const who = (n.author && n.author !== myName()) ? ' — ' + shortName(n.author) : '';
+  const who = n.author ? ' — ' + shortName(n.author) : '';
   const txt = n.note ? `المعاد: ${n.note}` : `المعاد: ${dmy(n.promise)}`;
-  return `<div class="noteline" style="color:var(--ok);font-weight:800">${txt}${who}</div>`;
+  return `<div class="noteline"><span style="display:inline-block;background:rgba(15,122,61,.13);color:#0b7a3d;font-weight:900;font-size:12.5px;padding:2px 8px;border-radius:8px;margin-top:4px">${txt}${who}</span></div>`;
 }
 function clientMonthDate(code) {
   const ov = (DATA.overdue || []).find(r => r.code === code);
@@ -1700,7 +1700,7 @@ function openClient(key, noPush) {
         <div style="font-size:12px;font-weight:800;margin-bottom:7px">المعاد اللي قال عليه العميل</div>
         <input id="noteText" placeholder="اكتب اللي العميل قاله… (مثال: هيدفع يوم 30)" value="${(n.note || '').replace(/"/g, '&quot;')}" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);font-family:inherit;font-size:13px;margin-bottom:8px">
         <button data-savenote="1" style="width:100%;background:var(--brand);color:#fff;font-weight:800;padding:10px;border-radius:11px">حفظ</button>
-        ${n.note ? `<div style="font-size:12px;font-weight:700;color:var(--ok);margin-top:8px">المعاد: ${n.note}${(n.author && n.author !== myName()) ? ` <span style="color:var(--muted);font-weight:800">— كتبها ${shortName(n.author)}</span>` : ''}</div>` : ''}
+        ${n.note ? `<div style="font-size:12.5px;font-weight:900;color:#0b7a3d;margin-top:8px">المعاد: ${n.note}${n.author ? ` <span style="color:#0b7a3d;font-weight:900">— ${shortName(n.author)}</span>` : ''}</div>` : ''}
       </div>`;
     })()}
     <div style="display:flex;gap:8px;margin-bottom:6px">
@@ -2125,11 +2125,25 @@ $('#moreTestNotif') && $('#moreTestNotif').addEventListener('click', testNotif);
 $('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=93', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=95', { updateViaCache: 'none' }).catch(() => {});
   });
-  let reloaded = false;
-  // no forced reload: a new service worker takes over on the next open
 }
+/* pick up a newly published build once the app comes back to the foreground */
+async function checkVer() {
+  try {
+    const cur = (document.querySelector('meta[name=app-ver]') || {}).content;
+    if (!cur) return;
+    const r = await fetch('./index.html?ts=' + Date.now(), { cache: 'no-store' });
+    const t = await r.text();
+    const m = t.match(/name="app-ver" content="(\d+)"/);
+    if (m && m[1] && m[1] !== cur && sessionStorage.getItem('aman_ver_reload') !== m[1]) {
+      sessionStorage.setItem('aman_ver_reload', m[1]);
+      location.reload();
+    }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVer(); });
+window.addEventListener('focus', () => checkVer());
 
 /* deep links: #dues/range , #search/محمد */
 function applyHash() {
