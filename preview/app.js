@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-27.08';
+const BUILD = '2026-12-27.09';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -1612,6 +1612,32 @@ function openOfficer(name) {
   renderOfficerClients('');
   $('#ocSearch').value = '';
 }
+function officerOverdueRows(name) {
+  const n = norm(name || '');
+  return (DATA.overdue || []).filter(r => norm(r.officer || '') === n)
+    .sort((a, b) => (b.days_late || 0) - (a.days_late || 0) || (b.amount || 0) - (a.amount || 0));
+}
+function officerOverdueText(name) {
+  const rows = officerOverdueRows(name);
+  if (!rows.length) return '';
+  const total = rows.reduce((s, r) => s + (r.amount || 0), 0);
+  const lines = rows.map((r, i) => `${i + 1}) ${r.name} — ${fmt(r.amount)} ج.م — ${fmt(r.days_late)} يوم`);
+  return ['قائمة متأخرات — ' + shortName(name), dmy(iso(new Date())), '', ...lines, '', `الإجمالي: ${fmt(total)} ج.م — ${fmt(rows.length)} عميل`].join('\n');
+}
+function updateOcWa(off) {
+  const btn = $('#ocWa'), txt = $('#ocWaTxt');
+  if (!btn || !txt) return;
+  const n = officerOverdueRows((off && off.name) || CUR_OFF).length;
+  txt.textContent = n ? `إرسال المتأخرات واتساب (${fmt(n)})` : 'مفيش متأخرات على المحفظة دي';
+  btn.style.opacity = n ? '1' : '.55';
+}
+function sendOfficerOverdueWa() {
+  const txt = officerOverdueText(CUR_OFF);
+  if (!txt) { toast('مفيش متأخرات على المحفظة دي'); return; }
+  const url = 'https://wa.me/?text=' + encodeURIComponent(txt);
+  try { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
+  catch (e) { window.open(url, '_blank'); }
+}
 function officerStatsCard(off) {
   const r = off && off.ratio;
   if (!r || r.total == null) return '';
@@ -1638,6 +1664,7 @@ function renderOfficerClients(q) {
   $('#ocName').textContent = CUR_OFF;
   $('#ocTotal').innerHTML = `${fmt(off.outstanding)} <small>ج.م</small>`;
   $('#ocSub').textContent = `${fmt(off.clients)} عميل${off.collection_rate != null ? ' · نسبة السداد ' + off.collection_rate.toFixed(0) + '%' : ''}`;
+  updateOcWa(off);
   $('#ocBody').innerHTML = officerStatsCard(off) + (list.length ? `<div class="rows">${list.map(c => `
     <div class="row" data-client="${c.code || c.name}" style="cursor:pointer">
       <div class="av">${initials(c.name)}</div>
@@ -1775,6 +1802,7 @@ function renderOfficerClients(q) {
   $('#ocName').textContent = CUR_OFF;
   $('#ocTotal').innerHTML = `${fmt(off.outstanding)} <small>ج.م</small>`;
   $('#ocSub').textContent = `${fmt(off.clients)} عميل${off.collection_rate != null ? ' · نسبة السداد ' + off.collection_rate.toFixed(0) + '%' : ''}`;
+  updateOcWa(off);
   $('#ocBody').innerHTML = officerStatsCard(off) + (list.length ? `<div class="rows">${list.map(c => `
     <div class="row" data-client="${c.code || c.name}" style="cursor:pointer">
       <div class="av">${initials(c.name)}</div>
@@ -2134,6 +2162,7 @@ document.addEventListener('click', e => {
 $('#whoGo') && $('#whoGo').addEventListener('click', confirmWho);
 $('#whoCode') && $('#whoCode').addEventListener('input', syncGateChrome);
 $('#whoCode') && $('#whoCode').addEventListener('keydown', e => { if (e.key === 'Enter') confirmWho(); });
+$('#ocWa') && $('#ocWa').addEventListener('click', sendOfficerOverdueWa);
 $('#moreWho') && $('#moreWho').addEventListener('click', switchWho);
 $('#moreViewOff') && $('#moreViewOff').addEventListener('click', () => showWhoGate('manager'));
 $('#moreBranch') && $('#moreBranch').addEventListener('click', () => enter(MANAGER, 'manager'));
@@ -2142,7 +2171,7 @@ $('#moreTestNotif') && $('#moreTestNotif').addEventListener('click', testNotif);
 $('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=96', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=97', { updateViaCache: 'none' }).catch(() => {});
   });
 }
 /* pick up a newly published build once the app comes back to the foreground */
