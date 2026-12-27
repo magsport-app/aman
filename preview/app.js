@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-27.07';
+const BUILD = '2026-12-27.08';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -1612,6 +1612,29 @@ function openOfficer(name) {
   renderOfficerClients('');
   $('#ocSearch').value = '';
 }
+function officerStatsCard(off) {
+  const r = off && off.ratio;
+  if (!r || r.total == null) return '';
+  const late = Math.max(0, (r.total || 0) - (r.paid_now || 0));
+  const pct = v => (v == null || isNaN(v)) ? '—' : (Math.round(v * 100) / 100).toString().replace(/\.0+$/, '') + '%';
+  const cell = (lab, val, col, big) => `<div><div style="font-size:10.5px;color:var(--muted);font-weight:800">${lab}</div><div class="num" style="font-weight:800;font-size:${big ? 15 : 13}px;margin-top:3px${col ? ';color:' + col : ''}">${val}</div></div>`;
+  const mon = (r.month_label || '').slice(5, 7);
+  const mname = ({'01':'يناير','02':'فبراير','03':'مارس','04':'أبريل','05':'مايو','06':'يونيو','07':'يوليو','08':'أغسطس','09':'سبتمبر','10':'أكتوبر','11':'نوفمبر','12':'ديسمبر'})[mon] || '';
+  return `<div class="card" style="padding:12px 13px;margin-bottom:10px">
+    <div style="font-size:11.5px;color:var(--muted);font-weight:800;margin-bottom:9px">تحصيل الشهر — ${mname} (تقرير نسبة السداد)</div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center">
+      ${cell('الإجمالي', fmt(r.total), '', true)}
+      ${cell('المدفوع', fmt(r.paid_now), 'var(--ok)', true)}
+      ${cell('المتأخر', fmt(late), 'var(--danger)', true)}
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;margin-top:10px;border-top:1px solid #edf1ef;padding-top:9px">
+      ${cell('النسبة حتي الان', pct(r.pct_now), 'var(--ok)')}
+      ${cell('نسبة الانتظام', pct(r.pct_reg))}
+      ${cell('النسبة عند الاغلاق', pct(r.pct_close))}
+    </div>
+    <div style="font-size:10px;color:var(--muted);font-weight:700;margin-top:8px">من البوابة: مدفوع انتظام ${fmt(r.paid_reg)} · مدفوع عند الاغلاق ${fmt(r.paid_close)}</div>
+  </div>`;
+}
 function renderOfficerClients(q) {
   if (!DATA) return;
   const off = (DATA.officers || []).find(o => o.name === CUR_OFF) || {};
@@ -1621,12 +1644,12 @@ function renderOfficerClients(q) {
   $('#ocName').textContent = CUR_OFF;
   $('#ocTotal').innerHTML = `${fmt(off.outstanding)} <small>ج.م</small>`;
   $('#ocSub').textContent = `${fmt(off.clients)} عميل${off.collection_rate != null ? ' · نسبة السداد ' + off.collection_rate.toFixed(0) + '%' : ''}`;
-  $('#ocBody').innerHTML = list.length ? `<div class="rows">${list.map(c => `
+  $('#ocBody').innerHTML = officerStatsCard(off) + (list.length ? `<div class="rows">${list.map(c => `
     <div class="row" data-client="${c.code || c.name}" style="cursor:pointer">
       <div class="av">${initials(c.name)}</div>
       <div class="mid"><div class="nm">${c.name}</div><div class="mt"><span class="num">${c.code || ''}</span></div>${(() => { const d = clientMonthDate(c.code); return d ? noteBadge(getNote(c.code, d)) : ''; })()}</div>
       <div class="end"><div class="amt num">${fmt(c.balance)} <small>ج.م</small></div></div>
-    </div>`).join('')}</div>` : emptyHTML('مفيش عملاء');
+    </div>`).join('')}</div>` : emptyHTML('مفيش عملاء'));
 }
 function closeSheet() {
   const sh = $('#sheet');
@@ -1758,12 +1781,12 @@ function renderOfficerClients(q) {
   $('#ocName').textContent = CUR_OFF;
   $('#ocTotal').innerHTML = `${fmt(off.outstanding)} <small>ج.م</small>`;
   $('#ocSub').textContent = `${fmt(off.clients)} عميل${off.collection_rate != null ? ' · نسبة السداد ' + off.collection_rate.toFixed(0) + '%' : ''}`;
-  $('#ocBody').innerHTML = list.length ? `<div class="rows">${list.map(c => `
+  $('#ocBody').innerHTML = officerStatsCard(off) + (list.length ? `<div class="rows">${list.map(c => `
     <div class="row" data-client="${c.code || c.name}" style="cursor:pointer">
       <div class="av">${initials(c.name)}</div>
       <div class="mid"><div class="nm">${c.name}</div><div class="mt"><span class="num">${c.code || ''}</span></div>${(() => { const d = clientMonthDate(c.code); return d ? noteBadge(getNote(c.code, d)) : ''; })()}</div>
       <div class="end"><div class="amt num">${fmt(c.balance)} <small>ج.م</small></div></div>
-    </div>`).join('')}</div>` : emptyHTML('مفيش عملاء');
+    </div>`).join('')}</div>` : emptyHTML('مفيش عملاء'));
 }
 function closeSheet() {
   const sh = $('#sheet');
@@ -2125,7 +2148,7 @@ $('#moreTestNotif') && $('#moreTestNotif').addEventListener('click', testNotif);
 $('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=95', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=96', { updateViaCache: 'none' }).catch(() => {});
   });
 }
 /* pick up a newly published build once the app comes back to the foreground */
