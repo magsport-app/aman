@@ -79,7 +79,7 @@ function isManager() {
   return !!v && v.as === 'manager';
 }
 function isBranchView() { const v = viewer(); return !!v && v.as === 'manager' && v.n === MANAGER; }
-function shortName(n) { return (n || '').replace(/\(.*?\)/g, '').trim().split(/\s+/).slice(0, 2).join(' '); }
+function shortName(n) { if ((n || '') === 'owner') return 'الإدارة'; return (n || '').replace(/\(.*?\)/g, '').trim().split(/\s+/).slice(0, 2).join(' '); }
 function scopeFor(d, v) {
   if (!d) return d;
   const sc = serverScope();
