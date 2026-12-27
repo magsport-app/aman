@@ -1631,12 +1631,33 @@ function updateOcWa(off) {
   txt.textContent = n ? `إرسال المتأخرات واتساب (${fmt(n)})` : 'مفيش متأخرات على المحفظة دي';
   btn.style.opacity = n ? '1' : '.55';
 }
+function officerOverdueWaUrl() {
+  const txt = officerOverdueText(CUR_OFF);
+  return txt ? 'https://wa.me/?text=' + encodeURIComponent(txt) : '';
+}
 function sendOfficerOverdueWa() {
   const txt = officerOverdueText(CUR_OFF);
   if (!txt) { toast('مفيش متأخرات على المحفظة دي'); return; }
-  const url = 'https://wa.me/?text=' + encodeURIComponent(txt);
+  if (navigator.share) {
+    navigator.share({ text: txt }).then(() => {}).catch(e => { if (!e || e.name !== 'AbortError') { const u = officerOverdueWaUrl(); if (u) location.href = u; } });
+    return;
+  }
+  const url = officerOverdueWaUrl();
   try { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
-  catch (e) { window.open(url, '_blank'); }
+  catch (e) { location.href = url; }
+}
+function copyOfficerOverdue() {
+  const txt = officerOverdueText(CUR_OFF);
+  if (!txt) { toast('مفيش متأخرات على المحفظة دي'); return; }
+  const done = () => toast('اتنسخت — الصقها في واتساب');
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done).catch(() => fallbackCopy(txt, done));
+  else fallbackCopy(txt, done);
+}
+function fallbackCopy(txt, done) {
+  try {
+    const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done();
+  } catch (e) { toast('مش عارف أنسخ — جرّب زرار واتساب'); }
 }
 function officerStatsCard(off) {
   const r = off && off.ratio;
@@ -2163,6 +2184,7 @@ $('#whoGo') && $('#whoGo').addEventListener('click', confirmWho);
 $('#whoCode') && $('#whoCode').addEventListener('input', syncGateChrome);
 $('#whoCode') && $('#whoCode').addEventListener('keydown', e => { if (e.key === 'Enter') confirmWho(); });
 $('#ocWa') && $('#ocWa').addEventListener('click', sendOfficerOverdueWa);
+$('#ocWaCopy') && $('#ocWaCopy').addEventListener('click', copyOfficerOverdue);
 $('#moreWho') && $('#moreWho').addEventListener('click', switchWho);
 $('#moreViewOff') && $('#moreViewOff').addEventListener('click', () => showWhoGate('manager'));
 $('#moreBranch') && $('#moreBranch').addEventListener('click', () => enter(MANAGER, 'manager'));
