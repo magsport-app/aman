@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-27.01';
+const BUILD = '2026-12-27.03';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -276,32 +276,43 @@ async function loadCodes() {
 }
 async function renderCodes() {
   const el = $('#codesList'); if (!el) return;
-  if (!CODES) { el.innerHTML = emptyHTML('بيتحميل أكواد الأخصائيين…'); await loadCodes(); }
+  if (!CODES) {
+    el.innerHTML = emptyHTML('بيتحميل أكواد الأخصائيين…');
+    const got = await loadCodes();
+    if (!got) {
+      const sub0 = $('#codesSub'); if (sub0) sub0.textContent = 'مقدرتش أقرا الأكواد من السيرفر';
+      el.innerHTML = `<div class="card" style="padding:12px"><div style="font-size:12.5px;font-weight:800;color:#b3261e">مقدرتش أقرا الأكواد</div>
+        <div class="sub" style="margin-top:4px;font-size:11.5px">اتأكد إنك داخل بكود رئيس المجموعة، وجرّب تحديث البيانات من «المزيد».</div></div>`;
+      return;
+    }
+  }
   const names = gateOfficers();
   const map = CODES || {};
   const missing = names.filter(n => !map[n]);
   const mgrCode = map[MANAGER] || '';
   const sub = $('#codesSub');
   if (sub) sub.textContent = names.length ? (missing.length ? `${fmt(names.length)} أخصائي · ${fmt(missing.length)} لسه من غير كود` : `${fmt(names.length)} أخصائي — كلهم عندهم أكواد`) : 'قائمة الأخصائيين مش متاحة';
-  const mgrRow = `<div class="row" style="cursor:default;background:#f4f9f6">
-      <div class="av" style="background:#0b5d4b;color:#fff">م</div>
+  const mgrRow = `<div class="row" style="cursor:default;background:#f4f9f6;align-items:flex-start">
+      <div class="av" style="background:#0b5d4b;color:#fff;margin-top:2px">م</div>
       <div class="mid"><div class="nm">محمد البشبيشي</div>
-        <div class="mt"><span class="num" style="font-size:17px;font-weight:900;letter-spacing:4px">${mgrCode || '—'}</span></div>
-        <div class="mt"><span>كود رئيس المجموعة — بيفتح الفرع كله</span></div></div>
-      <div class="end">${mgrCode ? `<button class="mini" data-copy-code="${MANAGER}" style="background:#eef6f2;color:#0b5d4b;border:1px solid #cfe3d9;border-radius:9px;padding:6px 10px;font-family:inherit;font-weight:800;font-size:11.5px">نسخ</button>` : ''}</div>
+        <div class="num" style="font-size:19px;font-weight:900;letter-spacing:6px;color:#0b5d4b;margin-top:4px">${mgrCode || '—'}</div>
+        <div class="mt"><span>كود رئيس المجموعة — بيفتح الفرع كله</span></div>
+        ${mgrCode ? `<div style="margin-top:6px"><button class="mini" data-copy-code="${MANAGER}" style="background:#eef6f2;color:#0b5d4b;border:1px solid #cfe3d9;border-radius:9px;padding:5px 12px;font-family:inherit;font-weight:800;font-size:11px">نسخ الكود</button></div>` : ''}</div>
     </div>`;
   const rows = names.map(n => {
     const c = map[n] || '';
-    return `<div class="row" style="cursor:default">
-      <div class="av" style="background:#e8efea;color:#0b5d4b">${(n.trim()[0] || '')}</div>
-      <div class="mid"><div class="nm">${n.replace(/\(.*?\)/g, '').trim()}</div>
-        <div class="mt"><span class="num" style="font-size:17px;font-weight:900;letter-spacing:4px">${c || '—'}</span></div></div>
-      <div class="end">${c ? `<button class="mini" data-copy-code="${n.replace(/"/g, '&quot;')}" style="background:#eef6f2;color:#0b5d4b;border:1px solid #cfe3d9;border-radius:9px;padding:6px 10px;font-family:inherit;font-weight:800;font-size:11.5px">نسخ</button>` : ''}</div>
+    return `<div class="row" style="cursor:default;align-items:flex-start">
+      <div class="av" style="background:#e8efea;color:#0b5d4b;margin-top:2px">${(n.trim()[0] || '')}</div>
+      <div class="mid">
+        <div class="nm">${n.replace(/\(.*?\)/g, '').trim()}</div>
+        <div class="num" style="font-size:19px;font-weight:900;letter-spacing:6px;color:#0b5d4b;margin-top:4px">${c || '—'}</div>
+        ${c ? `<div style="margin-top:6px"><button class="mini" data-copy-code="${n.replace(/"/g, '&quot;')}" style="background:#eef6f2;color:#0b5d4b;border:1px solid #cfe3d9;border-radius:9px;padding:5px 12px;font-family:inherit;font-weight:800;font-size:11px">نسخ الكود</button></div>` : ''}
+      </div>
     </div>`;
   }).join('');
-  el.innerHTML = `<div style="display:flex;gap:8px;margin-bottom:10px">
-      <button id="codesGen" style="flex:1;background:var(--brand);color:#fff;font-weight:800;padding:11px;border-radius:11px;font-family:inherit">${missing.length ? 'توليد الأكواد الناقصة' : 'إعادة توليد الكل'}</button>
-    </div>
+  el.innerHTML = `${missing.length ? `<div style="display:flex;gap:8px;margin-bottom:10px">
+      <button id="codesGen" style="flex:1;background:var(--brand);color:#fff;font-weight:800;padding:11px;border-radius:11px;font-family:inherit">توليد الأكواد الناقصة (${fmt(missing.length)})</button>
+    </div>` : ''}
     <div class="rows">${mgrRow}${rows || ''}</div>
     <div class="note">الكود بيفتح محفظة صاحبه بس. ابعته لكل أخصائي بنفسك — مفيش حد بيشوفه غيرك.</div>`;
   const gen = $('#codesGen');
@@ -309,7 +320,7 @@ async function renderCodes() {
     gen.disabled = true; gen.textContent = 'بيتحفظ…';
     const taken = new Set(Object.values(map));
     const next = Object.assign({}, map);
-    names.forEach(n => { if (!next[n] || !missing.length) { const c = newCode(taken); taken.add(c); next[n] = c; } });
+    names.forEach(n => { if (!next[n]) { const c = newCode(taken); taken.add(c); next[n] = c; } });
     try {
       const r = await fetch(API.replace(/\/$/, '') + '/ocodes?k=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ codes: next }) });
       const j = await r.json();
@@ -1936,7 +1947,7 @@ $('#repPrint').addEventListener('click', () => { window.print(); });
 $('#repWa').addEventListener('click', () => { safe(reportWhatsApp); });
 $('#moreMorning') && $('#moreMorning').addEventListener('click', () => { safe(enableMorning); });
 $('#moreRefresh').addEventListener('click', () => loadData(true).then(ok => ok && toast('اتحدثت البيانات')));
-$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 90'));
+$('#moreAbout').addEventListener('click', () => toast('مساعد أمان — بيانات البوابة، للقراءة فقط · نسخة 91'));
 $('#ocBack').addEventListener('click', () => go('off'));
 $('#ocSearch').addEventListener('input', e => renderOfficerClients(e.target.value));
 $('#gateBtn').addEventListener('click', () => {
@@ -2094,7 +2105,7 @@ $('#moreTestNotif') && $('#moreTestNotif').addEventListener('click', testNotif);
 $('#moreLogout') && $('#moreLogout').addEventListener('click', logout);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=90', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=91', { updateViaCache: 'none' }).catch(() => {});
   });
   let reloaded = false;
   // no forced reload: a new service worker takes over on the next open
