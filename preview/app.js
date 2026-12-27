@@ -1621,7 +1621,7 @@ function officerOverdueText(name) {
   const rows = officerOverdueRows(name);
   if (!rows.length) return '';
   const total = rows.reduce((s, r) => s + (r.amount || 0), 0);
-  const lines = rows.map((r, i) => `${i + 1}) ${r.name} — ${fmt(r.amount)} ج.م — ${fmt(r.days_late)} يوم`);
+  const lines = rows.map((r, i) => `${i + 1}) ${(r.name || '').replace(/\s+/g, ' ').trim()} — ${fmt(r.amount)} ج.م — ${fmt(r.days_late)} يوم`);
   return ['قائمة متأخرات — ' + shortName(name), dmy(iso(new Date())), '', ...lines, '', `الإجمالي: ${fmt(total)} ج.م — ${fmt(rows.length)} عميل`].join('\n');
 }
 function updateOcWa(off) {
