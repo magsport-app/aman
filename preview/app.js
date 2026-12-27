@@ -10,7 +10,7 @@ const shortMoney = n => {
   if (v >= 1e5) return Math.round(n / 1000) + ' ألف';
   return fmt(n);
 };
-const BUILD = '2026-12-27.04';
+const BUILD = '2026-12-27.05';
 // build guard removed (it could reload the app on launch)
 (async function hardResetOnce() {
   try {
@@ -1700,7 +1700,7 @@ function openClient(key, noPush) {
         <div style="font-size:12px;font-weight:800;margin-bottom:7px">المعاد اللي قال عليه العميل</div>
         <input id="noteText" placeholder="اكتب اللي العميل قاله… (مثال: هيدفع يوم 30)" value="${(n.note || '').replace(/"/g, '&quot;')}" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);font-family:inherit;font-size:13px;margin-bottom:8px">
         <button data-savenote="1" style="width:100%;background:var(--brand);color:#fff;font-weight:800;padding:10px;border-radius:11px">حفظ</button>
-        ${n.note ? `<div style="font-size:12px;font-weight:700;color:var(--ok);margin-top:8px">المعاد: ${n.note}</div>` : ''}
+        ${n.note ? `<div style="font-size:12px;font-weight:700;color:var(--ok);margin-top:8px">المعاد: ${n.note}${(n.author && n.author !== myName()) ? ` <span style="color:var(--muted);font-weight:800">— كتبها ${shortName(n.author)}</span>` : ''}</div>` : ''}
       </div>`;
     })()}
     <div style="display:flex;gap:8px;margin-bottom:6px">
